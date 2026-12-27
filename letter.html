@@ -293,6 +293,18 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
   .viewfinder .hint{display:block;font-size:.83rem;margin-top:7px}
   .viewfinder #feedback{font-size:.84rem}
 }
+@media(max-width:362px){
+  .last-line{grid-template-columns:.8fr 1.2fr;gap:8px}
+}
+@media(max-height:530px) and (orientation:landscape) and (max-width:720px){
+  #edit{width:var(--bar);padding:0;gap:0}
+  #edit span{display:none}
+}
+@media(max-height:530px) and (orientation:landscape) and (max-width:530px){
+  :root{--edge:12px}
+  .brand span{display:none}
+  #headline{left:calc(50% - 35px);--fs:min(10vh,calc((100vw - 224px)*.16))}
+}
 </style>
 </head>
 <body>
@@ -2309,7 +2321,7 @@ Minimum version required to store current data is: `+i+`.
   const marker=/<meta name="snow-letter" content="[a-zA-Z0-9_-]*">/;
   let source=null;
   async function fileFor(card) {
-    if(!source)source=cleanPage||await fetch('letter.html?v=palm8').then(res=>{
+    if(!source)source=cleanPage||await fetch('letter.html?v=palm9').then(res=>{
       if(!res.ok)throw Error('missing portable page');
       return res.text();
     });
@@ -2583,9 +2595,10 @@ Minimum version required to store current data is: `+i+`.
     },progress:text=>{if(cam.state==='loading'||cam.state==='quick')feedback.textContent=(cam.state==='quick'?'请伸手 · ':'')+text},
     enabled:canTrack,release:releaseGrip,longGrip:holdToOpen,
     pointer:pt=>{
+      const wasAnchored=!!scene.anchor;
       scene.setPointer(pt);
       const phase=pt?(pt.phase==='held'?'held':pt.power>.19?'closing':'palm'):'';
-      if(phase!==gestureLabel){
+      if(phase!==gestureLabel||wasAnchored!==!!scene.anchor){
         gestureLabel=phase;
         if(pt?.power>.19&&!charging&&scene.ready){music.playCue('charge');charging=true}
         if(!pt||pt.power<.1)charging=false;

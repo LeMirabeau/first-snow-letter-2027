@@ -180,9 +180,10 @@
     },progress:text=>{if(cam.state==='loading'||cam.state==='quick')feedback.textContent=(cam.state==='quick'?'请伸手 · ':'')+text},
     enabled:canTrack,release:releaseGrip,longGrip:holdToOpen,
     pointer:pt=>{
+      const wasAnchored=!!scene.anchor;
       scene.setPointer(pt);
       const phase=pt?(pt.phase==='held'?'held':pt.power>.19?'closing':'palm'):'';
-      if(phase!==gestureLabel){
+      if(phase!==gestureLabel||wasAnchored!==!!scene.anchor){
         gestureLabel=phase;
         if(pt?.power>.19&&!charging&&scene.ready){music.playCue('charge');charging=true}
         if(!pt||pt.power<.1)charging=false;

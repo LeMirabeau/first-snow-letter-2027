@@ -278,3 +278,15 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
   .viewfinder .hint{display:block;font-size:.83rem;margin-top:7px}
   .viewfinder #feedback{font-size:.84rem}
 }
+@media(max-width:362px){
+  .last-line{grid-template-columns:.8fr 1.2fr;gap:8px}
+}
+@media(max-height:530px) and (orientation:landscape) and (max-width:720px){
+  #edit{width:var(--bar);padding:0;gap:0}
+  #edit span{display:none}
+}
+@media(max-height:530px) and (orientation:landscape) and (max-width:530px){
+  :root{--edge:12px}
+  .brand span{display:none}
+  #headline{left:calc(50% - 35px);--fs:min(10vh,calc((100vw - 224px)*.16))}
+}
