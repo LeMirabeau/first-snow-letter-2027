@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="snow-letter" content="">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="theme-color" content="#071c54">
+  <meta name="description" content="戴上红围巾的 GPT 娘推来一团初雪。挥手打散雪球，再挥手打开礼盒，收下写给你的新年贺卡。">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta property="og:title" content="初雪来信 · 有一份新年礼物送给你">
+  <meta property="og:description" content="挥挥手，和 GPT 娘一起拆开雪里的礼物。无需登录，也可以直接点按。">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://lemirabeau.github.io/first-snow-letter-2027/assets/letter.webp">
+  <meta property="og:image:alt" content="雪夜里，戴着红围巾的 GPT 娘捧着一封新年来信。">
+  <title>初雪来信 · GPT 娘的新年贺卡</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" as="image" href="assets/push.webp">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/brush.woff2">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="js/paint.js"></script>
+  <script defer src="js/scene.js"></script>
+  <script defer src="js/wave.js"></script>
+  <script defer src="js/camera.js"></script>
+  <script defer src="js/card.js"></script>
+  <script defer src="js/qr.js"></script>
+  <script defer src="js/share.js"></script>
+  <script defer src="js/main.js"></script>
+</head>
+<body>
+  <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-mail" viewBox="0 0 40 40">
+      <g stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7">
+        <path d="M4 16.5 19.9 5.7 36 16.5v15a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 31.5Z" fill="#f5ddaa" stroke="#ffe4ae"/>
+        <path d="M8 22V9.5a2 2 0 0 1 2-2H30a2 2 0 0 1 2 2V22" fill="#fff9e9" stroke="#fff9e9"/>
+        <path d="M4 16.5 20 27l16-10.5v15a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 31.5Z" fill="#fffbf1" stroke="#fffbf1"/>
+        <path d="m4 16.5 16 10 16-10M5.4 32.5l11.4-7.8M34.6 32.5l-11.4-7.8" fill="none" stroke="#d1aa78" stroke-width="1.35"/>
+        <path d="M20 10v11m-4.8-8.25 9.6 5.5m-9.6 0 9.6-5.5M18.3 11l1.7 1.5 1.7-1.5M18.3 20l1.7-1.6 1.7 1.6" fill="none" stroke="#a47d49" stroke-width="1.6"/>
+        <circle cx="20" cy="26.3" r="4.3" fill="#ce3045" stroke="#ec6f66" stroke-width="1.1"/>
+        <path d="m20 23.5.85 2 2 .85-2 .8-.85 2.05-.85-2.05-2-.8 2-.85Z" fill="#ffecb3"/>
+        <path d="M34.8 1.4q.5 4.7 4.3 5.5-3.8.4-4.3 5.5-.4-5-4.3-5.5 3.8-.9 4.3-5.5Z" fill="#ffda87"/>
+      </g>
+    </symbol>
+    <symbol id="i-replay" viewBox="0 0 24 24"><path d="M3.4 10a8.8 8.8 0 1 1 .9 6.2"/><path d="M3.3 4.8V10h5.2"/></symbol>
+    <symbol id="i-write" viewBox="0 0 24 24"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5Z"/><path d="m14 6 4 4M4 16l4 4M13.5 20.5H21"/></symbol>
+    <symbol id="i-touch" viewBox="0 0 24 24"><path d="M7 10.5A4.7 4.7 0 1 1 15.5 8M9.8 15V6.5a1.6 1.6 0 0 1 3.2 0v5.7-1a1.5 1.5 0 0 1 3-.1v1.2a1.45 1.45 0 0 1 2.9.2v1.1a1.4 1.4 0 0 1 2.8.2v3.1c0 2.1-1.6 5.1-4.5 5.1h-4.3c-2.2 0-3.6-1.3-4.8-2.8l-3.6-4.5c-1.2-1.6.6-3.3 2.1-2.3Z"/></symbol>
+    <symbol id="i-ar" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3"/><path d="m12 6.3 5 2.8v5.8l-5 2.8-5-2.8V9.1Zm0 5.8v5.5m-5-8.4 5 2.9 5-2.9"/></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15-5.6L21 8M21 3v5h-5M21 13A9 9 0 0 1 6 18.6L3 16m0 5v-5h5"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="m5 13-1-2a1.5 1.5 0 0 1 2.7-1.4l2 3.3-3.2-6a1.6 1.6 0 0 1 2.8-1.5l3 5.4-2.4-5.9a1.5 1.5 0 0 1 2.8-1.1l2.5 5.8-1.4-4a1.5 1.5 0 0 1 2.9-.8l3.1 9.4.1-3.5a1.6 1.6 0 0 1 3.2 0c0 4.9.2 8.8-4.1 10.5-5.4 2.3-8.4-.9-10.8-4.9Z"/><path d="M2 15q.4 4 4 6M18 2q3 .8 4 4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v6h9V3m1 18v-7H7v7"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.1 13.9a4.8 4.8 0 0 0 6.8 0l3-3a4.8 4.8 0 0 0-6.8-6.8l-1.7 1.7M13.9 10.1a4.8 4.8 0 0 0-6.8 0l-3 3a4.8 4.8 0 1 0 6.8 6.8l1.7-1.7"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 5-6 4 5"/></symbol>
+  </svg>
+  <main id="app" data-stage="loading" data-camera="off">
+    <div id="backdrop" aria-hidden="true">
+      <picture id="village">
+        <source media="(max-aspect-ratio: 4/5)" srcset="assets/sky-mobile.webp">
+        <img src="assets/sky.webp" alt="" fetchpriority="high">
+      </picture>
+      <video id="live" autoplay playsinline muted disablepictureinpicture></video>
+      <div class="vignette"></div>
+    </div>
+    <div id="headline" aria-label="2027 新年快乐，Happy New Year" role="img">
+      <div class="calligraphy" aria-hidden="true">
+        <div class="title-ink"><span>新</span><span>年</span><span>快</span><span>乐</span></div>
+        <span class="seal">20<br>27</span>
+        <svg class="glisten left" viewBox="0 0 90 90"><use href="#g-star"/></svg>
+        <svg class="glisten right" viewBox="0 0 90 90"><use href="#g-star"/></svg>
+      </div>
+      <div class="script-line" aria-hidden="true"><i></i><span>Happy New Year</span><i></i></div>
+      <svg class="defs" aria-hidden="true"><symbol id="g-star" viewBox="0 0 90 90"><g fill="currentColor"><path d="M45 10Q47 41 65 43Q48 45 45 75Q43 45 24 43Q42 41 45 10Z"/><path d="M12 40Q13 55 23 57Q13 58 12 73Q11 58 2 57Q11 55 12 40ZM72 2Q73 14 82 15Q73 16 72 29Q71 16 63 15Q71 14 72 2Z"/><circle cx="18" cy="24" r="2.5"/><circle cx="66" cy="69" r="2"/></g></symbol></svg>
+    </div>
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <button id="magic" class="spot" type="button" aria-label="打散雪球" hidden></button>
+    <div id="feedback" class="glass" hidden role="status"></div>
+    <header>
+      <div class="brand"><svg class="mail" viewBox="0 0 40 40" aria-hidden="true"><use href="#i-mail"/></svg><span>初雪来信</span></div>
+      <nav aria-label="贺卡工具">
+        <button id="flip" class="glass round" type="button" hidden aria-label="切换前后摄像头" title="切换前后摄像头"><svg><use href="#i-flip"/></svg></button>
+        <button id="replay" class="glass round" type="button" aria-label="重新播放" title="重新播放"><svg><use href="#i-replay"/></svg></button>
+        <button id="edit" class="glass" type="button"><svg><use href="#i-write"/></svg><span>编辑祝福</span></button>
+      </nav>
+    </header>
+    <footer id="controls">
+      <div class="actions">
+        <button id="act" class="ruby tall" type="button" disabled><svg><use href="#i-touch"/></svg><span>打散雪球</span></button>
+        <button id="camera" class="ivory tall" type="button"><svg><use href="#i-ar"/></svg><span>开启 AR</span></button>
+      </div>
+      <p class="hint" id="hint" aria-live="polite">轻点雪球，或开启 AR 挥挥手</p>
+    </footer>
+    <section id="result" aria-label="你的新年贺卡" hidden>
+      <button type="button" class="sheet" id="inspect" aria-label="查看大图">
+        <canvas id="letter" role="img" aria-label="新年贺卡"></canvas>
+      </button>
+      <div class="actions">
+        <button type="button" id="save" class="ruby tall"><svg><use href="#i-image"/></svg>保存贺卡</button>
+        <button type="button" id="share" class="ivory tall"><svg><use href="#i-share"/></svg><span>分享贺卡</span></button>
+      </div>
+    </section>
+    <p id="notice" role="status" aria-live="polite" hidden></p>
+    <noscript>请在浏览器开启 JavaScript，体验这封新年来信。</noscript>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="write">
+      <div class="preview"><canvas id="sample" role="img" aria-label="贺卡预览"></canvas></div>
+      <div class="paper">
+        <div class="dialog-top"><h1 id="editor-title">编辑祝福</h1><button type="button" class="close round" aria-label="关闭编辑器"><svg><use href="#i-close"/></svg></button></div>
+        <div class="fields">
+          <label><span>贺卡标题</span><input name="title" maxlength="32" placeholder="新年快乐" autocomplete="off"></label>
+          <label><span>称呼</span><input name="to" maxlength="36" placeholder="写给谁" autocomplete="off"></label>
+          <label><span>祝福语<small id="length"></small></span><textarea name="body" maxlength="280" rows="5" placeholder="写下想对 TA 说的话" spellcheck="false"></textarea></label>
+          <div class="last-line">
+            <label><span>落款</span><input name="from" maxlength="36" autocomplete="off" placeholder="你的名字"></label>
+            <label><span>底部小字</span><input name="footer" maxlength="40" autocomplete="off" placeholder="可留空"></label>
+          </div>
+          <div class="form-options">
+            <fieldset><legend class="sr-only">贺卡配色</legend>
+              <label title="莓果红" style="--tone:#b42f46"><input type="radio" name="theme" value="red" aria-label="莓果红" checked><i></i></label>
+              <label title="星夜蓝" style="--tone:#304e87"><input type="radio" name="theme" value="blue" aria-label="星夜蓝"><i></i></label>
+              <label title="紫藤色" style="--tone:#80519b"><input type="radio" name="theme" value="lilac" aria-label="紫藤色"><i></i></label>
+            </fieldset>
+            <button id="reset" type="button" class="quiet">恢复默认</button>
+          </div>
+        </div>
+        <div class="form-buttons write-actions">
+          <button type="button" id="proof" class="outline" aria-label="预览贺卡">预览</button>
+          <button type="submit" id="save-draft" class="outline">保存祝福</button>
+          <button type="submit" id="send-draft" class="ruby"><svg><use href="#i-share"/></svg>保存并分享</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="viewer" aria-labelledby="view-title">
+    <div class="dialog-top"><h2 id="view-title">贺卡预览</h2><button type="button" class="close round" aria-label="关闭预览"><svg><use href="#i-close"/></svg></button></div>
+    <div class="view-scroll"><img id="copy" alt="新年贺卡大图"></div>
+    <div class="view-bottom"><p id="view-hint"></p><button type="button" class="ruby" id="getfile"><svg><use href="#i-save"/></svg>下载图片</button></div>
+  </dialog>
+  <dialog id="send" class="paper" aria-labelledby="send-title">
+    <div class="dialog-top"><h2 id="send-title">分享贺卡</h2><button type="button" class="close round" aria-label="关闭分享"><svg><use href="#i-close"/></svg></button></div>
+    <div class="share-intro">
+      <svg class="mail" viewBox="0 0 40 40" aria-hidden="true"><use href="#i-mail"/></svg>
+      <div><b>免登录，点开就能拆礼物</b><p>挥手体验 AR，或直接点按。</p></div>
+    </div>
+    <div class="form-buttons link-actions">
+      <button type="button" id="copy-link" class="ruby"><svg><use href="#i-link"/></svg><span>复制互动链接</span></button>
+      <button type="button" id="send-link" class="outline" hidden><svg><use href="#i-share"/></svg>发给朋友</button>
+    </div>
+    <input id="manual-link" aria-label="完整互动链接，长按复制" readonly hidden spellcheck="false">
+    <p id="send-note" role="status" aria-live="polite"></p>
+    <details id="transfer" hidden>
+      <summary>用二维码分享这张贺卡</summary>
+      <img id="code" alt="打开这张互动贺卡的二维码" hidden>
+      <a id="save-code" download="初雪来信-互动二维码.png" hidden>保存二维码</a>
+    </details>
+    <div class="send-options">
+      <button type="button" id="send-image" class="option"><svg aria-hidden="true"><use href="#i-image"/></svg>分享高清图片</button>
+      <button type="button" id="send-file" class="option"><svg aria-hidden="true"><use href="#i-save"/></svg>导出互动文件</button>
+    </div>
+    <p class="share-privacy">有链接的人都能阅读。改好后请重新复制。</p>
+  </dialog>
+  <dialog id="broken" class="paper" aria-labelledby="broken-title">
+    <div class="dialog-top"><h2 id="broken-title">来信没有送完整</h2></div>
+    <p>链接可能被截断了。请复制朋友发来的整条链接，在手机浏览器打开，或请朋友分享贺卡二维码。</p>
+    <div class="form-buttons"><button type="button" class="ruby" id="new-letter">我也写一张</button></div>
+  </dialog>
+  <dialog id="help" class="paper" aria-labelledby="help-title">
+    <div class="dialog-top"><h2 id="help-title">开启 AR 互动</h2><button type="button" class="close round" aria-label="关闭提示"><svg><use href="#i-close"/></svg></button></div>
+    <p id="reason"></p><p class="sub">相机画面只在设备上处理，不录制、不上传。你也可以直接轻点或滑动。</p>
+    <div class="form-buttons"><button class="outline close" type="button">继续点按</button><button id="retry" class="ruby" type="button">再试一次</button></div>
+  </dialog>
+</body>
+</html>
+
