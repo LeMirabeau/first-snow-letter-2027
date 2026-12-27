@@ -38,6 +38,8 @@
     }
     close() {
       this.key++;clearTimeout(this.timer);clearTimeout(this.loadTimer);
+      clearTimeout(this.softTimer);clearTimeout(this.switchTimer);
+      cancelAnimationFrame(this.softLoop);this.soft=null;
       this.download?.abort();this.download=null;this.message='';
       cancelAnimationFrame(this.loop);
       this.worker?.terminate();this.worker=null;
@@ -53,11 +55,30 @@
       this.hooks.error(messages[error]||'无法启动相机。请确认浏览器支持相机，并在独立窗口中重新打开。');
     }
     progress(key,pct=0,retry=false){
-      if(this.key!==key||this.state!=='loading')return;
+      if(this.key!==key||!['loading','quick'].includes(this.state))return;
       clearTimeout(this.loadTimer);
       this.loadTimer=setTimeout(()=>this.backup(key),100000);
-      const label=retry?'网络有点慢，正在重试…':pct>=99?'正在启动手势识别…':pct>0?'正在准备手势识别 · '+pct+'%':'首次开启，正在准备手势识别…';
+      const label=retry?'正在重试精细追踪…':pct>=99?'正在启动精细追踪…':pct>0?'精细追踪加载中 · '+pct+'%':'正在准备精细追踪…';
       this.message=label;this.hooks.progress?.(label);
+    }
+    startQuick(key){
+      if(this.key!==key||!['loading','quick'].includes(this.state)||this.soft)return;
+      this.soft=new window.SnowSilhouette();
+      this.set('quick');
+      const sample=now=>{
+        if(this.key!==key||!this.soft||this.state==='ready')return;
+        this.softLoop=requestAnimationFrame(sample);
+        const v=this.video;
+        if(!this.hooks.enabled()||now-this.lastTime<62||v.readyState<2||v.currentTime===this.lastFrame)return;
+        this.lastFrame=v.currentTime;this.lastTime=now;
+        try{
+          this.handle(null,now,this.soft.read(v,now));
+        }catch{
+          cancelAnimationFrame(this.softLoop);this.soft=null;this.clear();this.set('loading');
+          if(!this.worker&&!this.model&&!this.download)this.fail('Model',key);
+        }
+      };
+      this.softLoop=requestAnimationFrame(sample);
     }
     async start(facing='environment') {
       this.close();
@@ -87,6 +108,7 @@
         clearTimeout(this.timer);this.set('loading');
         this.progress(key);
         this.lastFrame=-1;
+        this.softTimer=setTimeout(()=>this.startQuick(key),420);
         if(!window.SnowArtImages&&location.protocol!=='file:'&&window.Worker&&window.OffscreenCanvas&&window.createImageBitmap){
           this.prepareWorker(key);
         }else this.prepareMain(key);
@@ -96,10 +118,10 @@
       const fallback=()=>{
         if(this.key!==key||!this.worker)return;
         this.worker.terminate();this.worker=null;this.busy=false;
-        this.clear();this.prepareMain(key);
+        if(!this.soft)this.clear();this.prepareMain(key);
       };
       try{
-        const worker=this.worker=new Worker(local('hands/palm-worker.js?v=grip7'));
+        const worker=this.worker=new Worker(local('hands/palm-worker.js?v=grip8'));
         worker.onmessage=({data:m})=>{
           if(this.key!==key||this.worker!==worker)return;
           if(m.type==='ready')this.ready(key);
@@ -115,11 +137,11 @@
     async prepareMain(key) {
       if(this.key!==key)return;
       if(window.SnowArtImages||location.protocol==='file:')return this.fail('Model',key);
-      this.set('loading');
+      if(!this.soft)this.set('loading');
       clearTimeout(this.loadTimer);
       this.progress(key);
       try {
-        await Promise.all([window.MPVision||load('hands/vision.js'),window.makeDetector||load('hands/detector.js?v=grip7')]);
+        await Promise.all([window.MPVision||load('hands/vision.js'),window.makeDetector||load('hands/detector.js?v=grip8')]);
         if(this.key!==key||this.state==='ready')return;
         this.download=new AbortController();
         const model=await window.makeDetector((pct,retry)=>this.progress(key,pct,retry),this.download.signal);
@@ -128,12 +150,23 @@
       }catch{this.backup(key)}
     }
     backup(key) {
-      if(this.key===key&&this.state==='loading')this.fail('Model',key);
+      if(this.key!==key||!['loading','quick'].includes(this.state))return;
+      clearTimeout(this.loadTimer);this.download?.abort();this.download=null;
+      this.worker?.terminate();this.worker=null;
+      this.startQuick(key);
+      if(!this.soft)return this.fail('Model',key);
+      this.message='光线充足、背景简单时更灵敏';this.hooks.progress?.(this.message);
     }
-    ready(key){
+    ready(key,waitFrom=performance.now()){
       if(this.key!==key)return;
-      clearTimeout(this.loadTimer);cancelAnimationFrame(this.loop);
-      this.clear();this.set('ready');
+      clearTimeout(this.softTimer);clearTimeout(this.loadTimer);
+      // Let the current squeeze finish instead of losing its elapsed time on handover.
+      if(this.soft&&this.grip.phase==='held'&&performance.now()-waitFrom<4200){
+        this.switchTimer=setTimeout(()=>this.ready(key,waitFrom),85);return;
+      }
+      cancelAnimationFrame(this.softLoop);cancelAnimationFrame(this.loop);
+      if(!this.soft)this.clear();
+      this.soft=null;this.set('ready');
       const read=now=>{
         if(this.key!==key)return;
         this.loop=requestAnimationFrame(read);
@@ -159,10 +192,10 @@
       };
       this.loop=requestAnimationFrame(read);
     }
-    handle(points,time) {
+    handle(points,time,quickPoint=null) {
       if(!this.hooks.enabled()){this.clear();return}
       const v=this.video,vw=v.videoWidth,vh=v.videoHeight;
-      const pt=project(measure(points,vw/vh),vw,vh,v.clientWidth,v.clientHeight,this.mirrored);
+      const pt=project(quickPoint||measure(points,vw/vh),vw,vh,v.clientWidth,v.clientHeight,this.mirrored);
       if(!pt) {
         this.grip.miss(time);
         if(performance.now()-this.lastSeen>450)this.hooks.pointer(null);

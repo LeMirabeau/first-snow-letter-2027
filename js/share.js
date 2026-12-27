@@ -6,7 +6,7 @@
   const marker=/<meta name="snow-letter" content="[a-zA-Z0-9_-]*">/;
   let source=null;
   async function fileFor(card) {
-    if(!source)source=cleanPage||await fetch('letter.html?v=palm7').then(res=>{
+    if(!source)source=cleanPage||await fetch('letter.html?v=palm8').then(res=>{
       if(!res.ok)throw Error('missing portable page');
       return res.text();
     });

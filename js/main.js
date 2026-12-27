@@ -35,7 +35,7 @@
   function queueGift(){
     clearTimeout(openTimer);
     openTimer=setTimeout(()=>{
-      if(cam.state==='ready'&&scene.stage==='gift'&&!anyModal()&&!document.hidden)activate();
+      if((cam.state==='ready'||cam.state==='quick')&&scene.stage==='gift'&&!anyModal()&&!document.hidden)activate();
     },Math.max(20,enabledAfter-performance.now()+22));
   }
   function releaseGrip(){
@@ -50,7 +50,7 @@
     if(!scene||!cam)return;
     const state=scene.stage,ar=cam.state;
     const gift=state==='gift'||state==='scatter'||state==='unwrap';
-    const active=ar==='ready';
+    const active=ar==='ready'||ar==='quick';
     const busy=ar==='asking'||ar==='loading';
     const live=active||ar==='loading';
     const end=state==='letter'||state==='unwrap';
@@ -78,7 +78,7 @@
     magic.setAttribute('aria-label',gift?'轻点礼盒打开贺卡':'捏雪球，还需 '+(total-n)+' 次');
     let msg=gift?'轻点礼盒，收下你的祝福':n===0?'轻点雪球 3 次，或长按 3 秒':n===1?'雪球长大了！再捏两次':'再捏一次，看看雪里藏着什么';
     if(active){
-      if(!scene.pointer||!scene.anchor)msg=cam.facing==='user'?'把手掌摊开，对准前置镜头':'摊开手掌，放在后置镜头前';
+      if(!scene.pointer||!scene.anchor)msg=ar==='quick'?'五指分开，让掌心对准画面中的手印':cam.facing==='user'?'把手掌摊开，对准前置镜头':'摊开手掌，放在后置镜头前';
       else if(gestureLabel==='held')msg=gift?'张开手掌，收下祝福！':n===2?'松开手，让礼物跳出来！':'松手长大一圈，握满 3 秒跳出礼盒';
       else if(gestureLabel==='closing')msg=gift?'再握紧一点，然后松开':'握紧拳头，雪球正在长大';
       else msg=gift?'再握拳、松开，拆开礼盒':n===0?'握拳松开 3 次，或握紧 3 秒':n===1?'再握拳、松开两次':'最后一次，握拳再松开';
@@ -87,6 +87,9 @@
     if(busy){
       msg=ar==='asking'?'允许相机后，就能在手心里接住初雪':'画面仅在本机处理，也可以直接点按';
       feedback.textContent=ar==='asking'?'等待相机授权…':cam.message||'正在准备手势识别…';
+    }
+    if(ar==='quick'&&!end&&(!scene.pointer||!scene.anchor)){
+      feedback.hidden=false;feedback.textContent=cam.message?'请伸手 · '+cam.message:'现在就可以伸手';
     }
     if(state==='scatter')msg='雪里藏着一份礼物！';
     if(hint.textContent!==msg)hint.textContent=msg;
@@ -174,7 +177,7 @@
       const enter=state==='loading'&&!scene.ar;
       refresh();
       if(enter&&scene.stage==='arrive')scene.setStage('snow');
-    },progress:text=>{if(cam.state==='loading')feedback.textContent=text},
+    },progress:text=>{if(cam.state==='loading'||cam.state==='quick')feedback.textContent=(cam.state==='quick'?'请伸手 · ':'')+text},
     enabled:canTrack,release:releaseGrip,longGrip:holdToOpen,
     pointer:pt=>{
       scene.setPointer(pt);

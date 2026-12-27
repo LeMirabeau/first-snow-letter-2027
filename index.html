@@ -332,8 +332,8 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
   <main id="app" data-stage="loading" data-camera="off">
     <div id="backdrop" aria-hidden="true">
       <picture id="village">
-        <source media="(max-aspect-ratio: 4/5)" srcset="assets/sky-mobile.webp?v=palm7">
-        <img src="assets/sky.webp?v=palm7" alt="" fetchpriority="high">
+        <source media="(max-aspect-ratio: 4/5)" srcset="assets/sky-mobile.webp?v=palm8">
+        <img src="assets/sky.webp?v=palm8" alt="" fetchpriority="high">
       </picture>
       <video id="live" autoplay playsinline muted disablepictureinpicture></video>
       <div class="vignette"></div>
@@ -972,7 +972,7 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
     }
     drawGuide(g){
       const w=this.w,h=this.h,x=w*.5,y=h*.46,k=Math.min(w,h)*.004;
-      if(this.ui.app.dataset.camera!=='ready')return;
+      if(!['ready','quick'].includes(this.ui.app.dataset.camera))return;
       g.save();g.translate(x,y);g.scale(k,k);
       g.lineWidth=1.55;g.lineCap='round';g.lineJoin='round';
       g.shadowColor='#001336a0';g.shadowBlur=7;
@@ -1212,6 +1212,139 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
 
 ;
 'use strict';
+// A low-resolution, local first pass while the landmark model is on its way.
+// Only an open fan of fingers can establish a palm. Motion alone is never a gesture.
+(()=>{
+  const N=120, turn=2*Math.PI/N;
+  const ux=Array.from({length:N},(_,i)=>Math.cos(i*turn));
+  const uy=Array.from({length:N},(_,i)=>Math.sin(i*turn));
+  const limit=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+  const gap=(a,b)=>Math.abs((a-b+N*1.5)%N-N*.5);
+  class Silhouette{
+    constructor(){this.last=null;this.at=-1e5}
+    clear(){this.last=null;this.at=-1e5}
+    read(video,time){
+      if(!this.ctx){
+        const c=document.createElement('canvas');
+        this.ctx=c.getContext('2d',{willReadFrequently:true,alpha:false});
+      }
+      const ctx=this.ctx,w0=video.videoWidth,h0=video.videoHeight;
+      if(!w0||!h0||!ctx)return null;
+      const f=216/Math.max(w0,h0),w=Math.round(f*w0),h=Math.round(f*h0);
+      if(ctx.canvas.width!==w||ctx.canvas.height!==h){ctx.canvas.width=w;ctx.canvas.height=h;this.clear()}
+      ctx.drawImage(video,0,0,w,h);
+      return this.measure(ctx.getImageData(0,0,w,h).data,w,h,time);
+    }
+    measure(rgba,w,h,time){
+      const len=w*h,side=Math.min(w,h);
+      if(this.raw?.length!==len){
+        this.flood=new Int32Array(len);this.raw=new Uint8Array(len);this.d=new Float32Array(len);this.clear();
+      }
+      const raw=this.raw,d=this.d;
+      // Warm chroma across exposure levels. Low-contrast backgrounds are rejected below.
+      for(let p=0,j=0;p<len;p++,j+=4){
+        const r=rgba[j],g=rgba[j+1],b=rgba[j+2];
+        const a=r-g,c=r-b;
+        raw[p]=r>30&&a>Math.max(4,r*.031)&&c>Math.max(2,r*.018)&&
+          a<r*.62&&g-b>-.17*r&&g-b<.38*r&&c<r*.76?1:0;
+      }
+      // Fill enclosed shadows at the knuckles without bridging the spaces between fingers.
+      const queue=this.flood;let head=0,tail=0;
+      const visit=p=>{if(raw[p]===0){raw[p]=2;queue[tail++]=p}};
+      for(let i=0;i<w;i++){visit(i);visit(len-w+i)}
+      for(let i=0;i<len;i+=w){visit(i);visit(i+w-1)}
+      while(head<tail){
+        const p=queue[head++];visit(p-1);visit(p+1);visit(p-w);visit(p+w);
+      }
+      if(tail<len*.18)return null;
+      for(let i=0;i<len;i++)raw[i]=raw[i]===2?0:1;
+      // Two-pass chamfer distance, with isolated pixels removed before fitting circles.
+      d.fill(0);
+      for(let y=1;y<h-1;y++)for(let x=1,p=y*w+1;x<w-1;x++,p++){
+        if(raw[p]+raw[p-1]+raw[p+1]+raw[p-w]+raw[p+w]<3)continue;
+        d[p]=Math.min(d[p-1]+1,d[p-w]+1,d[p-w-1]+1.414,d[p-w+1]+1.414);
+      }
+      for(let y=h-2;y>0;y--)for(let x=w-2,p=y*w+x;x>0;x--,p--){
+        if(d[p])d[p]=Math.min(d[p],d[p+1]+1,d[p+w]+1,d[p+w+1]+1.414,d[p+w-1]+1.414);
+      }
+      const prev=time-this.at<500?this.last:null;
+      const minR=Math.max(5,side*.049),maxR=side*.33;
+      const candidates=[];
+      for(let y=4;y<h-4;y++)for(let x=4,p=y*w+x;x<w-4;x++,p++){
+        const r=d[p];
+        if(r<minR||r>maxR||r<d[p-1]||r<d[p+1]||r<d[p-w]||r<d[p+w])continue;
+        const delta=prev?Math.hypot(x-prev.x,y-prev.y)/prev.r:0;
+        const score=prev?1.7-.48*Math.min(delta,3)+1.78*limit(Math.log(r/prev.r),-1,.45):
+          1-Math.hypot(x/w-.5,y/h-.52)+.54*Math.min(1,r/(side*.18));
+        candidates.push({x,y,r,score,delta});
+      }
+      candidates.sort((a,b)=>b.score-a.score);
+      const checked=[];
+      let winner=null;
+      for(const q of candidates){
+        if(checked.length>=9)break;
+        if(checked.some(a=>Math.hypot(q.x-a.x,q.y-a.y)<.45*q.r))continue;
+        checked.push(q);
+        const near=prev&&q.delta<1.55&&q.r>prev.r*.64&&q.r<prev.r*1.67;
+        const f=this.fan(w,h,q,near?prev:null);
+        if(!f.open&&!near)continue;
+        const score=q.score+(f.open?.58:0)+.08*f.count;
+        if(!winner||score>winner.score)winner={...q,...f,score};
+      }
+      if(!winner)return null;
+      const {x,y,r,open,closed,curl,angle}=winner;
+      this.at=time;
+      this.last={x,y,r:open||!prev?r:prev.r,angle:open?angle:prev.angle};
+      return {x:x/w,y:y/h,width:limit(this.last.r*2.13/w,.09,.66),open,closed,curl};
+    }
+    fan(w,h,q,prev){
+      const {x,y,r}=q,d=this.d;
+      let count=0,support=0,angle=0,far=0,valid=0,edge=0;
+      const ring=new Uint8Array(N);
+      for(const mult of [1.46,1.73,1.99,2.24,2.49]){
+        const radius=mult*r;let empty=-1;
+        for(let i=0;i<N;i++){
+          const a=Math.round(x+ux[i]*radius),b=Math.round(y+uy[i]*radius);
+          const inside=a>0&&a<w-1&&b>0&&b<h-1;
+          const on=inside&&d[b*w+a]>.5;
+          ring[i]=on?1:0;
+          if(!on)empty=i;
+          if(prev&&mult>=1.99&&gap(i,prev.angle)<=16){
+            if(inside){valid++;if(on)far++}else edge++;
+          }
+        }
+        if(empty<0)continue;
+        const peaks=[];let size=0;
+        for(let k=1;k<=N;k++){
+          const i=(empty+k)%N;
+          if(ring[i])size++;
+          else{
+            if(size>=2&&size<=Math.ceil(13/mult))peaks.push((i-.5*(size+1)+N)%N);
+            size=0;
+          }
+        }
+        let best=0,dir=0;
+        for(const a of peaks){
+          const group=peaks.map(t=>(t-a+N)%N).filter(t=>t<=35).sort((a,b)=>a-b);
+          if(group.length>best&&group.length<=5&&group.at(-1)>=9){
+            best=group.length;dir=(a+group.at(-1)*.5)%N;
+          }
+        }
+        if(best>count){count=best;angle=dir}
+        if(best>=3)support++;
+      }
+      const open=count>=3&&support>=2;
+      const closed=!!prev&&!open&&count<3&&edge<39&&valid>0&&far/valid<.14;
+      const curl=open?.025:closed?.96:prev?limit(.78-far/Math.max(1,valid),.15,.61):.25;
+      return {count,support,angle,open,closed,curl};
+    }
+  }
+  if(typeof module!=='undefined'&&module.exports)module.exports=Silhouette;
+  else window.SnowSilhouette=Silhouette;
+})();
+
+;
+'use strict';
 (() => {
   const key='first-snow/music-muted';
   class Music {
@@ -1332,6 +1465,8 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
     }
     close() {
       this.key++;clearTimeout(this.timer);clearTimeout(this.loadTimer);
+      clearTimeout(this.softTimer);clearTimeout(this.switchTimer);
+      cancelAnimationFrame(this.softLoop);this.soft=null;
       this.download?.abort();this.download=null;this.message='';
       cancelAnimationFrame(this.loop);
       this.worker?.terminate();this.worker=null;
@@ -1347,11 +1482,30 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
       this.hooks.error(messages[error]||'无法启动相机。请确认浏览器支持相机，并在独立窗口中重新打开。');
     }
     progress(key,pct=0,retry=false){
-      if(this.key!==key||this.state!=='loading')return;
+      if(this.key!==key||!['loading','quick'].includes(this.state))return;
       clearTimeout(this.loadTimer);
       this.loadTimer=setTimeout(()=>this.backup(key),100000);
-      const label=retry?'网络有点慢，正在重试…':pct>=99?'正在启动手势识别…':pct>0?'正在准备手势识别 · '+pct+'%':'首次开启，正在准备手势识别…';
+      const label=retry?'正在重试精细追踪…':pct>=99?'正在启动精细追踪…':pct>0?'精细追踪加载中 · '+pct+'%':'正在准备精细追踪…';
       this.message=label;this.hooks.progress?.(label);
+    }
+    startQuick(key){
+      if(this.key!==key||!['loading','quick'].includes(this.state)||this.soft)return;
+      this.soft=new window.SnowSilhouette();
+      this.set('quick');
+      const sample=now=>{
+        if(this.key!==key||!this.soft||this.state==='ready')return;
+        this.softLoop=requestAnimationFrame(sample);
+        const v=this.video;
+        if(!this.hooks.enabled()||now-this.lastTime<62||v.readyState<2||v.currentTime===this.lastFrame)return;
+        this.lastFrame=v.currentTime;this.lastTime=now;
+        try{
+          this.handle(null,now,this.soft.read(v,now));
+        }catch{
+          cancelAnimationFrame(this.softLoop);this.soft=null;this.clear();this.set('loading');
+          if(!this.worker&&!this.model&&!this.download)this.fail('Model',key);
+        }
+      };
+      this.softLoop=requestAnimationFrame(sample);
     }
     async start(facing='environment') {
       this.close();
@@ -1381,6 +1535,7 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
         clearTimeout(this.timer);this.set('loading');
         this.progress(key);
         this.lastFrame=-1;
+        this.softTimer=setTimeout(()=>this.startQuick(key),420);
         if(!window.SnowArtImages&&location.protocol!=='file:'&&window.Worker&&window.OffscreenCanvas&&window.createImageBitmap){
           this.prepareWorker(key);
         }else this.prepareMain(key);
@@ -1390,10 +1545,10 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
       const fallback=()=>{
         if(this.key!==key||!this.worker)return;
         this.worker.terminate();this.worker=null;this.busy=false;
-        this.clear();this.prepareMain(key);
+        if(!this.soft)this.clear();this.prepareMain(key);
       };
       try{
-        const worker=this.worker=new Worker(local('hands/palm-worker.js?v=grip7'));
+        const worker=this.worker=new Worker(local('hands/palm-worker.js?v=grip8'));
         worker.onmessage=({data:m})=>{
           if(this.key!==key||this.worker!==worker)return;
           if(m.type==='ready')this.ready(key);
@@ -1409,11 +1564,11 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
     async prepareMain(key) {
       if(this.key!==key)return;
       if(window.SnowArtImages||location.protocol==='file:')return this.fail('Model',key);
-      this.set('loading');
+      if(!this.soft)this.set('loading');
       clearTimeout(this.loadTimer);
       this.progress(key);
       try {
-        await Promise.all([window.MPVision||load('hands/vision.js'),window.makeDetector||load('hands/detector.js?v=grip7')]);
+        await Promise.all([window.MPVision||load('hands/vision.js'),window.makeDetector||load('hands/detector.js?v=grip8')]);
         if(this.key!==key||this.state==='ready')return;
         this.download=new AbortController();
         const model=await window.makeDetector((pct,retry)=>this.progress(key,pct,retry),this.download.signal);
@@ -1422,12 +1577,23 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
       }catch{this.backup(key)}
     }
     backup(key) {
-      if(this.key===key&&this.state==='loading')this.fail('Model',key);
+      if(this.key!==key||!['loading','quick'].includes(this.state))return;
+      clearTimeout(this.loadTimer);this.download?.abort();this.download=null;
+      this.worker?.terminate();this.worker=null;
+      this.startQuick(key);
+      if(!this.soft)return this.fail('Model',key);
+      this.message='光线充足、背景简单时更灵敏';this.hooks.progress?.(this.message);
     }
-    ready(key){
+    ready(key,waitFrom=performance.now()){
       if(this.key!==key)return;
-      clearTimeout(this.loadTimer);cancelAnimationFrame(this.loop);
-      this.clear();this.set('ready');
+      clearTimeout(this.softTimer);clearTimeout(this.loadTimer);
+      // Let the current squeeze finish instead of losing its elapsed time on handover.
+      if(this.soft&&this.grip.phase==='held'&&performance.now()-waitFrom<4200){
+        this.switchTimer=setTimeout(()=>this.ready(key,waitFrom),85);return;
+      }
+      cancelAnimationFrame(this.softLoop);cancelAnimationFrame(this.loop);
+      if(!this.soft)this.clear();
+      this.soft=null;this.set('ready');
       const read=now=>{
         if(this.key!==key)return;
         this.loop=requestAnimationFrame(read);
@@ -1453,10 +1619,10 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
       };
       this.loop=requestAnimationFrame(read);
     }
-    handle(points,time) {
+    handle(points,time,quickPoint=null) {
       if(!this.hooks.enabled()){this.clear();return}
       const v=this.video,vw=v.videoWidth,vh=v.videoHeight;
-      const pt=project(measure(points,vw/vh),vw,vh,v.clientWidth,v.clientHeight,this.mirrored);
+      const pt=project(quickPoint||measure(points,vw/vh),vw,vh,v.clientWidth,v.clientHeight,this.mirrored);
       if(!pt) {
         this.grip.miss(time);
         if(performance.now()-this.lastSeen>450)this.hooks.pointer(null);
@@ -1725,7 +1891,7 @@ Minimum version required to store current data is: `+i+`.
   const marker=/<meta name="snow-letter" content="[a-zA-Z0-9_-]*">/;
   let source=null;
   async function fileFor(card) {
-    if(!source)source=cleanPage||await fetch('letter.html?v=palm7').then(res=>{
+    if(!source)source=cleanPage||await fetch('letter.html?v=palm8').then(res=>{
       if(!res.ok)throw Error('missing portable page');
       return res.text();
     });
@@ -1854,7 +2020,7 @@ Minimum version required to store current data is: `+i+`.
   function queueGift(){
     clearTimeout(openTimer);
     openTimer=setTimeout(()=>{
-      if(cam.state==='ready'&&scene.stage==='gift'&&!anyModal()&&!document.hidden)activate();
+      if((cam.state==='ready'||cam.state==='quick')&&scene.stage==='gift'&&!anyModal()&&!document.hidden)activate();
     },Math.max(20,enabledAfter-performance.now()+22));
   }
   function releaseGrip(){
@@ -1869,7 +2035,7 @@ Minimum version required to store current data is: `+i+`.
     if(!scene||!cam)return;
     const state=scene.stage,ar=cam.state;
     const gift=state==='gift'||state==='scatter'||state==='unwrap';
-    const active=ar==='ready';
+    const active=ar==='ready'||ar==='quick';
     const busy=ar==='asking'||ar==='loading';
     const live=active||ar==='loading';
     const end=state==='letter'||state==='unwrap';
@@ -1897,7 +2063,7 @@ Minimum version required to store current data is: `+i+`.
     magic.setAttribute('aria-label',gift?'轻点礼盒打开贺卡':'捏雪球，还需 '+(total-n)+' 次');
     let msg=gift?'轻点礼盒，收下你的祝福':n===0?'轻点雪球 3 次，或长按 3 秒':n===1?'雪球长大了！再捏两次':'再捏一次，看看雪里藏着什么';
     if(active){
-      if(!scene.pointer||!scene.anchor)msg=cam.facing==='user'?'把手掌摊开，对准前置镜头':'摊开手掌，放在后置镜头前';
+      if(!scene.pointer||!scene.anchor)msg=ar==='quick'?'五指分开，让掌心对准画面中的手印':cam.facing==='user'?'把手掌摊开，对准前置镜头':'摊开手掌，放在后置镜头前';
       else if(gestureLabel==='held')msg=gift?'张开手掌，收下祝福！':n===2?'松开手，让礼物跳出来！':'松手长大一圈，握满 3 秒跳出礼盒';
       else if(gestureLabel==='closing')msg=gift?'再握紧一点，然后松开':'握紧拳头，雪球正在长大';
       else msg=gift?'再握拳、松开，拆开礼盒':n===0?'握拳松开 3 次，或握紧 3 秒':n===1?'再握拳、松开两次':'最后一次，握拳再松开';
@@ -1906,6 +2072,9 @@ Minimum version required to store current data is: `+i+`.
     if(busy){
       msg=ar==='asking'?'允许相机后，就能在手心里接住初雪':'画面仅在本机处理，也可以直接点按';
       feedback.textContent=ar==='asking'?'等待相机授权…':cam.message||'正在准备手势识别…';
+    }
+    if(ar==='quick'&&!end&&(!scene.pointer||!scene.anchor)){
+      feedback.hidden=false;feedback.textContent=cam.message?'请伸手 · '+cam.message:'现在就可以伸手';
     }
     if(state==='scatter')msg='雪里藏着一份礼物！';
     if(hint.textContent!==msg)hint.textContent=msg;
@@ -1993,7 +2162,7 @@ Minimum version required to store current data is: `+i+`.
       const enter=state==='loading'&&!scene.ar;
       refresh();
       if(enter&&scene.stage==='arrive')scene.setStage('snow');
-    },progress:text=>{if(cam.state==='loading')feedback.textContent=text},
+    },progress:text=>{if(cam.state==='loading'||cam.state==='quick')feedback.textContent=(cam.state==='quick'?'请伸手 · ':'')+text},
     enabled:canTrack,release:releaseGrip,longGrip:holdToOpen,
     pointer:pt=>{
       scene.setPointer(pt);

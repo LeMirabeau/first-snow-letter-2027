@@ -280,7 +280,7 @@
     }
     drawGuide(g){
       const w=this.w,h=this.h,x=w*.5,y=h*.46,k=Math.min(w,h)*.004;
-      if(this.ui.app.dataset.camera!=='ready')return;
+      if(!['ready','quick'].includes(this.ui.app.dataset.camera))return;
       g.save();g.translate(x,y);g.scale(k,k);
       g.lineWidth=1.55;g.lineCap='round';g.lineJoin='round';
       g.shadowColor='#001336a0';g.shadowBlur=7;
