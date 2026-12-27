@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const {Wave,palm}=window.HandWave;
+  const {Grip,measure,project}=window.SnowHand;
   const local=path=>new URL(path,document.baseURI).href;
   function load(src) {
     return new Promise((resolve,reject)=>{
@@ -11,32 +11,8 @@
   }
   function release(stream){stream?.getTracks().forEach(t=>t.stop())}
 
-  // A motion-only backup for devices where the optional vision runtime cannot start.
-  // It tracks a compact moving patch. Ignore exposure changes and whole-frame motion.
-  class Motion {
-    constructor(){
-      this.c=document.createElement('canvas');this.c.width=96;this.c.height=72;
-      this.g=this.c.getContext('2d',{willReadFrequently:true});
-    }
-    observe(video) {
-      const g=this.g,w=96,h=72;
-      g.drawImage(video,0,0,w,h);
-      const img=g.getImageData(0,0,w,h).data,prev=this.prev;this.prev=img;
-      if(!prev)return null;
-      let count=0,x=0,y=0,xx=0,weight=0;
-      for(let i=0;i<img.length;i+=4){
-        const delta=(Math.abs(img[i]-prev[i])+Math.abs(img[i+1]-prev[i+1])+Math.abs(img[i+2]-prev[i+2]))/3;
-        if(delta<28) continue;
-        const u=(i/4%w)/w,v=Math.floor(i/4/w)/h,f=Math.min(2.2,delta/44);
-        x+=u*f;xx+=u*u*f;y+=v*f;weight+=f;count++;
-      }
-      if(count<90||count>w*h*.31)return null;
-      x/=weight;y/=weight;
-      if(xx/weight-x*x>.052)return null;
-      return {x,y,width:.195,open:true};
-    }
-  }
   const messages={
+    Model:'手势识别暂未加载成功，请检查网络后重试。也可以轻点雪球三次或长按三秒。',
     NotAllowedError:'浏览器没有获得相机权限。请在网站设置里允许使用相机，再试一次。内置浏览器无法授权时，可以用 Safari 或 Chrome 打开。',
     NotFoundError:'没有找到可用的摄像头。可以在有摄像头的手机上打开贺卡。',
     NotReadableError:'相机正忙，可能被其他应用占用了。关闭正在用相机的应用后再试一次。',
@@ -50,22 +26,22 @@
   class Camera {
     constructor(video,hooks) {
       this.video=video;this.hooks=hooks;this.state='off';this.key=0;
-      this.wave=new Wave();this.facing='user';this.mirrored=true;
+      this.grip=new Grip();this.facing='environment';this.mirrored=false;
       video.setAttribute('playsinline','');video.muted=true;
     }
     set(state) {
       this.state=state;this.hooks.state(state);
     }
-    clear() {
-      this.wave.clear();this.hooks.pointer(null);this.lastSeen=0;
-      if(this.motion)this.motion.prev=null;
+    clear(keepAnchor=false) {
+      this.grip.clear();
+      if(!keepAnchor){this.hooks.pointer(null);this.lastSeen=0}
     }
     close() {
       this.key++;clearTimeout(this.timer);clearTimeout(this.loadTimer);
       cancelAnimationFrame(this.loop);
       this.worker?.terminate();this.worker=null;
       try{this.model?.close()}catch{}
-      this.model=null;this.motion=null;this.busy=false;this.lastTime=0;
+      this.model=null;this.busy=false;this.lastTime=0;
       const stream=this.video.srcObject;
       this.video.pause();this.video.srcObject=null;release(stream);
       this.clear();this.set('off');
@@ -75,7 +51,7 @@
       this.close();
       this.hooks.error(messages[error]||'无法启动相机。请确认浏览器支持相机，并在独立窗口中重新打开。');
     }
-    async start(facing='user') {
+    async start(facing='environment') {
       this.close();
       const key=this.key;this.facing=facing;
       if(!window.isSecureContext)return this.fail('Insecure',key);
@@ -129,35 +105,32 @@
     }
     async prepareMain(key) {
       if(this.key!==key)return;
-      if(window.SnowArtImages||location.protocol==='file:')return this.backup(key);
+      if(window.SnowArtImages||location.protocol==='file:')return this.fail('Model',key);
       this.set('loading');
       clearTimeout(this.loadTimer);
       this.loadTimer=setTimeout(()=>this.backup(key),20000);
       try {
         if(!window.MPVision)await load('hands/vision.js');
         if(!window.makeDetector)await load('hands/detector.js');
-        if(this.key!==key||this.motion)return;
+        if(this.key!==key||this.state==='ready')return;
         const model=await window.makeDetector();
-        if(this.key!==key||this.motion){model.close();return}
+        if(this.key!==key||this.state==='ready'){model.close();return}
         this.model=model;this.ready(key);
       }catch{this.backup(key)}
     }
     backup(key) {
-      if(this.key!==key||this.motion)return;
-      this.worker?.terminate();this.worker=null;this.busy=false;
-      try{this.model?.close()}catch{}
-      this.model=null;this.motion=new Motion();this.ready(key);
+      if(this.key===key&&this.state==='loading')this.fail('Model',key);
     }
     ready(key){
       if(this.key!==key)return;
       clearTimeout(this.loadTimer);cancelAnimationFrame(this.loop);
-      this.clear();this.set(this.motion?'motion':'ready');
+      this.clear();this.set('ready');
       const read=now=>{
         if(this.key!==key)return;
         this.loop=requestAnimationFrame(read);
         const v=this.video;
-        if(this.lastSeen&&now-this.lastSeen>350)this.clear();
-        if(!this.hooks.enabled()||this.busy||now-this.lastTime<65||v.readyState<2||v.currentTime===this.lastFrame)return;
+        if(this.lastSeen&&now-this.lastSeen>680)this.clear();
+        if(!this.hooks.enabled()||this.busy||now-this.lastTime<47||v.readyState<2||v.currentTime===this.lastFrame)return;
         this.lastFrame=v.currentTime;this.lastTime=now;
         if(this.worker) {
           const worker=this.worker;
@@ -172,38 +145,27 @@
           });
         }else if(this.model) {
           try{this.handle(this.model.detectForVideo(v,now).landmarks[0],now)}
-          catch{this.backup(key)}
-        }else if(this.motion) {
-          try{this.handle(null,now,this.motion.observe(v))}
-          catch{this.fail('Unsupported',key)}
+          catch{this.fail('Model',key)}
         }
       };
       this.loop=requestAnimationFrame(read);
     }
-    handle(points,time,fallback=null) {
+    handle(points,time) {
       if(!this.hooks.enabled()){this.clear();return}
-      const v=this.video, vw=v.videoWidth||640,vh=v.videoHeight||480;
-      const pt=fallback||palm(points,vw/vh);
-      // Account for object-fit:cover in portrait orientation. Only act on a visible hand.
-      if(pt) {
-        const rw=v.clientWidth,rh=v.clientHeight,s=Math.max(rw/vw,rh/vh);
-        const x=(.5+(this.mirrored?-1:1)*(pt.x-.5)*vw*s/rw);
-        const y=(.5+(pt.y-.5)*vh*s/rh);
-        if(x<-.08||x>1.08||y<-.09||y>1.09){this.clear();return}
-        this.lastSeen=performance.now();
-        this.hooks.pointer({x,y,open:pt.open});
-        const extent=Math.min(1,rw/(vw*s));
-        const motionPt={...pt,x:pt.x/extent,width:Math.min(.22,pt.width/extent)};
-        if(this.wave.input(motionPt,time)) {
-          this.clear();this.hooks.wave();
-        }
-      } else {
-        // A camera can repeat a frame. Keep a short trace across a single dropout.
-        // Only actual, distinct measurements may count toward a wave.
-        const elapsed=performance.now()-this.lastSeen;
-        if(elapsed>(this.motion?206:162))this.wave.clear();
-        if(elapsed>140)this.hooks.pointer(null);
+      const v=this.video,vw=v.videoWidth,vh=v.videoHeight;
+      const pt=project(measure(points,vw/vh),vw,vh,v.clientWidth,v.clientHeight,this.mirrored);
+      if(!pt) {
+        this.grip.miss(time);
+        if(performance.now()-this.lastSeen>450)this.hooks.pointer(null);
+        return;
       }
+      this.lastSeen=performance.now();
+      const grasp=this.grip.input(pt,time);
+      this.hooks.pointer({...pt,...grasp});
+      if(grasp.hold>=1&&pt.closed&&this.hooks.longGrip()){
+        this.grip.clear();return;
+      }
+      if(grasp.release)this.hooks.release();
     }
   }
   window.SnowCamera=Camera;

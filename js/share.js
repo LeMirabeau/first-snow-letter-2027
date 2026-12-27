@@ -6,7 +6,7 @@
   const marker=/<meta name="snow-letter" content="[a-zA-Z0-9_-]*">/;
   let source=null;
   async function fileFor(card) {
-    if(!source)source=cleanPage||await fetch('letter.html').then(res=>{
+    if(!source)source=cleanPage||await fetch('letter.html?v=palm6').then(res=>{
       if(!res.ok)throw Error('missing portable page');
       return res.text();
     });
@@ -85,7 +85,7 @@
         const a=document.createElement('a');a.href=url;a.download='初雪来信-互动贺卡.html';
         a.hidden=true;document.body.appendChild(a);a.click();a.remove();
         setTimeout(()=>URL.revokeObjectURL(url),45000);
-        status.textContent='已生成互动文件。可直接点按或滑动，挥手功能取决于浏览器的相机权限。';
+        status.textContent='已生成互动文件。离线也能点按或长按，点「掌心 AR」可联网体验手势。';
       }catch{
         status.textContent='未能获取互动版文件。请检查网络，或先分享高清图片。';
       }finally{button.disabled=false}

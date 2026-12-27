@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const {clamp,ease,out,mix,TAU,glow,star,crystal,fillCircle,Sparks,makeSnow,makeFlakes,drawFlakes}=window.SnowArt;
-  const imageSize={push:1326,step:1318,reveal:1360};
+  const imageSize={push:1260,step:1267,reveal:1521};
   const loadImage=src=>new Promise((resolve,reject)=>{
     const image=new Image();
     image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('Image failed: '+src));image.src=src;
@@ -16,6 +16,8 @@
       this.reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.fx=new Sparks();this.images={};this.track=[];
       this.firework=0;this.pointer=null;
+      this.anchor=null;this.charge=0;this.burstSize=0;this.holdAt=0;this.palmMode=false;this.palmAlpha=0;
+      this.scoops=0;this.pulse=0;this.required=3;
       this.paintFrame=this.paintFrame.bind(this);
       this.resize=this.resize.bind(this);
       this.resize();new ResizeObserver(this.resize).observe(nodes.app);
@@ -25,7 +27,7 @@
     async init(){
       const art=['push','step','gift','reveal','letter'];
       const jobs=art.map(async key=>{
-        const url=window.SnowArtImages?.[key]||'assets/'+key+'.webp';
+        const url=window.SnowArtImages?.[key]||'assets/'+key+'.webp?v=palm6';
         try{this.images[key]=await loadImage(url)}
         catch{this.images[key]=await loadImage(url)}
       });
@@ -42,23 +44,39 @@
     get ready() {return this.stage==='snow'||this.stage==='gift'}
     setStage(name) {
       this.stage=name;this.age=0;
-      this.track.length=0;this.pointer=null;
+      this.track.length=0;this.holdAt=0;
+      if(name==='scatter'||name==='unwrap')this.burstSize=this.charge;
+      if(name==='snow'||name==='gift')this.charge=0;
       this.ui.app.dataset.stage=name;
       this.ui.magic.hidden=!this.ready;
       this.events.stage(name);this.layout();
     }
     replay(){
       if(!this.images.push)return;
-      this.fx.reset();this.firework=0;this.queued=false;
+      this.fx.reset();this.firework=0;this.queued=false;this.charge=0;
+      this.anchor=null;this.pointer=null;this.palmAlpha=0;
+      this.scoops=0;this.pulse=0;this.ui.app.dataset.scoops='0';
       this.setStage(this.reduce?'snow':'arrive');
     }
-    trigger(){
+    trigger(full=false){
       if(this.stage==='arrive')this.setStage('snow');
       if(!this.ready)return false;
       // If a visitor taps before a slow download completes, keep their action.
-      if(!this.loaded){this.queued=true;this.events.wait?.();return false}
+      if(!this.loaded&&(full||this.scoops+1>=this.required)){
+        if(!this.queued){this.queued=true;this.queuedFull=full;this.events.wait?.()}
+        return false;
+      }
       this.queued=false;
       if(this.stage==='snow'){
+        this.holdAt=0;
+        this.scoops=full?this.required:Math.min(this.required,this.scoops+1);
+        this.ui.app.dataset.scoops=String(this.scoops);
+        this.charge=this.scoops/this.required;
+        if(this.scoops<this.required){
+          this.pulse=performance.now();
+          if(!this.reduce)this.fx.emit('trail',this.bx,this.by-this.r*.34,this.r*.86,20);
+          this.events.grow(this.scoops);return true;
+        }
         this.setStage('scatter');
         if(!this.reduce){
           this.fx.emit('powder',this.bx,this.by,this.r,158);
@@ -72,14 +90,43 @@
     }
     setAR(flag){
       if(this.ar===flag)return;
-      this.ar=flag;this.resize();
+      this.ar=flag;
+      this.anchor=null;this.pointer=null;this.palmMode=false;this.palmAlpha=0;this.charge=0;this.resize();
     }
     setPointer(pt){
       this.pointer=pt;
-      if(pt?.open){
-        this.track.push({x:pt.x*this.w,y:pt.y*this.h,t:this.t});
-        if(this.track.length>14)this.track.shift();
+      if(pt){
+        this.pointTime=performance.now();
+        if(!this.anchor&&pt.open){
+          this.anchor={x:pt.x,y:pt.y,width:pt.width,since:this.pointTime};
+          this.events.land?.();
+        }
       }
+    }
+    holdDown(on){
+      this.holdAt=on?performance.now():0;
+    }
+    updatePalm(dt,now){
+      const pt=this.pointer,p=this.anchor;
+      if(p&&pt){
+        const travel=Math.hypot(pt.x-p.x,pt.y-p.y);
+        const follow=1-Math.exp(-dt*(travel>.03?31:17));
+        p.x=mix(p.x,pt.x,follow);p.y=mix(p.y,pt.y,follow);
+        // Stable palm width when fingertips and knuckles briefly overlap.
+        if(pt.curl<.34)p.width=mix(p.width,pt.width,1-Math.exp(-dt*6.5));
+      }
+      const fresh=!!p&&(!!pt||now-this.pointTime<520);
+      const sticky=this.stage==='unwrap'||this.stage==='scatter';
+      if(!sticky)this.palmAlpha=clamp(this.palmAlpha+(fresh?5.8:-3.8)*dt);
+      if(!fresh&&!sticky&&this.palmAlpha===0)this.anchor=null;
+      this.palmMode=!!(this.ar&&this.anchor);
+      const partial=this.holdAt?clamp((now-this.holdAt-65)/635):this.ar&&pt&&this.ready?pt.power:0;
+      const elapsed=this.holdAt?(now-this.holdAt)/3000:pt?.hold||0;
+      this.holdProgress=this.stage==='snow'?clamp(elapsed):0;
+      const energy=(this.scoops+partial)/this.required;
+      const target=this.stage==='snow'?clamp(energy+(1-energy)*ease((elapsed-.14)/.86)):partial;
+      if(this.ready)this.charge=mix(this.charge,target,1-Math.exp(-dt*13));
+      else this.charge=0;
     }
     resize(){
       const {app,scene}=this.ui;
@@ -106,19 +153,34 @@
       this.base=top-clamp(h*.037,13,48);
       let available=this.base-headline.offsetTop-headline.offsetHeight-Math.max(6,.011*h);
       if(this.ar)available=Math.min(.52*h,.86*w);
-      this.size=Math.max(90,Math.min(w*.856,available,.612*h));
-      this.origin=w/2-.542*this.size;
-      this.r=.254*this.size;this.bx=this.origin+.824*this.size;
-      this.by=this.base-.24*this.size;
-      const b=magic.style;b.left=this.bx+'px';b.top=this.by+'px';
-      b.width=b.height=(2.24*this.r)+'px';
+      const size=Math.max(80,Math.min(w*.665,available,.585*h));
+      this.flat={size,base:this.base,origin:w/2-.735*size};
+      if(!this.palmMode){
+        this.size=size;this.origin=this.flat.origin;this.r=.315*size;
+        this.bx=this.origin+1.105*size;this.by=this.base-this.r*.975;
+        this.hotspot(this.bx,this.by,this.r);
+      }
     }
-    drawGround(g,x,y,s) {
-      glow(g,'shadow',x+s*.46,y-s*.016,s*.49,s*.073,.54);
-      glow(g,'shadow',x+s*.4,y-s*.019,s*.37,s*.045,.58);
-      glow(g,'shadow',x+s*.827,y+s*.002,s*.32,s*.065,.81);
-      glow(g,'shadow',x+s*.818,y-s*.002,s*.186,s*.04,.68);
-      glow(g,'shadow',x+s*.633,y-s*.01,s*.12,s*.023,.71);
+    hotspot(x,y,r){
+      const b=this.ui.magic.style;
+      b.left=Math.round(x)+'px';b.top=Math.round(y)+'px';
+      b.width=b.height=Math.max(58,Math.round(2.22*r))+'px';
+    }
+    drawGround(g,x,y,s,bx,r,standing) {
+      if(this.palmMode){
+        const cx=this.anchor.x*this.w,cy=this.anchor.y*this.h;
+        glow(g,'light',cx,cy,s*.74,s*.145,.37);
+        glow(g,'shadow',cx,cy+1,s*.54,s*.08,.52);
+        g.save();g.lineWidth=1.25;g.strokeStyle='#fff3c9a8';
+        g.beginPath();g.ellipse(cx,cy,s*.58,s*.098,0,.02,TAU);g.stroke();
+        for(let i=0;i<7;i++){
+          const angle=i*TAU/7+this.t*.61,c=Math.cos(angle),si=Math.sin(angle);
+          star(g,cx+c*s*.58,cy+si*s*.098,(i%2?3:5),.56+si*.3,true);
+        }
+        g.restore();
+      }else glow(g,'shadow',x+s*.685,y-s*.006,s*.7,s*.07,.41);
+      glow(g,'shadow',x+s*(standing?.54:.61),y-s*.008,s*.31,s*.05,.68);
+      glow(g,'shadow',bx,y,r*1.13,r*.153,.75);
     }
     ball(g,x,y,r,angle,power=1) {
       if(r<=1)return;
@@ -185,124 +247,135 @@
       if(lid>0)glow(g,'light',0,sy,r*1.4,r*.38,lid);
       g.restore();
     }
-    drawPlayer(g,x,y,s,phase,gift,k) {
-      const walk=this.stage==='arrive'&&!this.reduce;
-      const foot=Math.sin(phase);
-      let key=gift&&this.images.reveal?'reveal':walk&&foot>.08&&this.images.step?'step':'push';
-      const image=this.images[key],factor=s/imageSize[key],w=image.width*factor,h=image.height*factor;
-      let dx=0,dy=0;
-      if(gift){
-        dx=-s*.021;
-        dy=-s*.036*Math.sin(Math.PI*k);
-      }else if(walk){
-        dy=-s*.010*(.5-.5*Math.cos(phase*2))*(1-ease((this.age-1.45)/.38));
-      }
-      if(walk||k<1) {
-        g.drawImage(image,x+dx,y-s+dy,w,h);
-      } else {
-        const id=key+':'+Math.round(s*this.dpr);
-        if(!this.cache.has(id)){
-          if(this.cache.size>5)this.cache.clear();
-          const c=document.createElement('canvas');
-          c.width=Math.ceil(w*this.dpr);c.height=Math.ceil(h*this.dpr);
-          const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';
-          ctx.drawImage(image,0,0,c.width,c.height);this.cache.set(id,c);
-        }
-        const px=Math.round((x+dx)*this.dpr)/this.dpr,py=Math.round((y-s+dy)*this.dpr)/this.dpr;
-        const cached=this.cache.get(id);g.drawImage(cached,px,py,cached.width/this.dpr,cached.height/this.dpr);
+    drawPlayer(g,x,y,s,phase,standing,move) {
+      const key=standing&&this.images.reveal?'reveal':move&&Math.sin(phase)>.23&&this.images.step?'step':'push';
+      const image=this.images[key],ratio=s/imageSize[key],w=image.width*ratio,h=image.height*ratio;
+      const playerX=x+(standing?.22*s:0);
+      const stepUp=move&&!this.reduce?s*.014*Math.abs(Math.sin(phase)):0;
+      const dy=standing&&this.stage==='scatter'&&!this.reduce?Math.sin(Math.PI*clamp(this.age/.56))*s*.045:0;
+      g.drawImage(image,Math.round(playerX*this.dpr)/this.dpr,y-s-stepUp-dy,w,h);
+      if(this.stage==='arrive'||move)return;
+      const horns=standing?[[.50,.008],[.628,.003]]:[[.534,.04],[.667,.006]];
+      for(let j=0;j<2;j++){
+        const [u,v]=horns[j],k=clamp((this.age-j*.17)/.71);
+        const px=x+s*u,py=y-s*(1-v)-dy-(1-k)*s*.08;
+        const gleam=.52+.45*Math.cos(this.t*2.3+j*2.9);
+        star(g,px,py,clamp(s*.027,3,12),k*gleam,true);
       }
     }
-    wishes(g,x,y,s,gift,k) {
-      if(this.stage==='arrive')return;
-      const onGift=gift&&this.images.reveal;
-      const rise=onGift?s*.036*Math.sin(Math.PI*k):0;
-      const baseX=onGift?x-s*.021:x;
-      // The paired snowflakes reappear on the letter as the two wishes.
-      const tips=onGift?[[.372,.012],[.491,.006]]:[[.448,.024],[.583,.01]];
-      for(let i=0;i<2;i++){
-        const p=(!this.reduce&&this.stage==='snow')?clamp((this.age-i*.35)/1.08):1;
-        if(p<=0)continue;
-        const side=i?1:-1;
-        const t=this.t;
-        const u=this.stage==='unwrap'?ease(this.age/.51):0;
-        const size=clamp(.024*s,5.5,14);
-        const px=baseX+s*tips[i][0]+side*(1-p)*s*(.16+.045*Math.cos(2.5*Math.PI*p));
-        const py=y-s+s*tips[i][1]-(1-p)*s*.155-rise;
-        g.save();
-        g.translate(mix(px,this.bx,u)+side*Math.sin(u*Math.PI)*s*.14,mix(py,this.by,u));
-        g.globalAlpha=ease(p*5)*(1-u);
-        const gleam=.5+.5*Math.sin(t*2.65+i*3.2);
-        glow(g,'frost',0,0,size*2.3,size*2.3,.29+gleam*.24);
-        g.rotate(side*(1-p)*2.7+i*.24);
-        crystal(g,0,0,size,'#70a7df',.22);
-        crystal(g,0,-.4,size,'#ffffff',.13);
-        star(g,size*.76,-size*.6,size*.62,gleam,true);g.restore();
-      }
+    drawGuide(g){
+      const w=this.w,h=this.h,x=w*.5,y=h*.46,k=Math.min(w,h)*.004;
+      if(this.ui.app.dataset.camera!=='ready')return;
+      g.save();g.translate(x,y);g.scale(k,k);
+      g.lineWidth=1.55;g.lineCap='round';g.lineJoin='round';
+      g.shadowColor='#001336a0';g.shadowBlur=7;
+      g.fillStyle='#cdecff24';g.strokeStyle='#fff7deed';
+      g.beginPath();g.moveTo(-15,32);g.bezierCurveTo(-15,15,-27,10,-29,-3);
+      g.bezierCurveTo(-29,-8,-25,-10,-21,-5);g.lineTo(-14,3);g.lineTo(-15,-24);
+      g.bezierCurveTo(-15,-30,-8,-30,-8,-24);g.lineTo(-6,-7);g.lineTo(-6,-33);
+      g.bezierCurveTo(-6,-39,2,-39,2,-33);g.lineTo(3,-8);g.lineTo(4,-29);
+      g.bezierCurveTo(4,-35,12,-35,12,-29);g.lineTo(12,-6);g.lineTo(14,-20);
+      g.bezierCurveTo(15,-26,22,-24,21,-18);g.lineTo(20,4);g.bezierCurveTo(20,17,11,20,12,32);
+      g.fill();g.stroke();g.shadowBlur=0;star(g,0,5,7+Math.sin(this.t*3),.95,true);
+      g.restore();
     }
-    drawStory(g,dt) {
+    drawStory(g,dt,now) {
       const {stage,age}=this;
-      const arrive=stage==='arrive',scatter=stage==='scatter',opening=stage==='unwrap';
-      const roll=arrive?ease(age/1.93):1;
-      const s=this.size*mix(.52,1,roll),r=.254*s;
-      const x=this.origin-(1-roll)*Math.min(this.w*.17,this.size*.61)+this.size*.2*(1-roll);
-      const y=this.base-this.size*.235*(1-roll);
-      const bx=x+.824*s,by=y-.24*s;
-      const popping=scatter?clamp(age/.99):0;
-      const isGift=stage==='gift'||opening||scatter&&popping>.18;
+      const scatter=stage==='scatter',opening=stage==='unwrap';
+      const pop=scatter?clamp(age/.98):0;
+      const isGift=stage==='gift'||opening||scatter&&pop>.20;
       const lift=opening?clamp((age-.075)/.64):0;
-      g.save();
-      if(opening)g.globalAlpha=1-ease((age-.28)/.454);
-      this.drawGround(g,x,y,s);
-      if(arrive&&roll<.997&&roll>.016&&this.fx.items.length<100){
-        this.fx.emit('trail',bx+r*.53,y-r*.08,r,Math.max(1,Math.round(dt*82)));
+      if(this.ar&&!this.palmMode){this.ui.magic.hidden=true;this.drawGuide(g);return}
+      let roll=stage==='arrive'?ease(age/1.93):1;
+      let s,x,y,bx;
+      const anchor=this.anchor;
+      if(this.palmMode) {
+        this.ui.magic.hidden=!this.ready;
+        const cy=anchor.y*this.h,cx=anchor.x*this.w;
+        const max=Math.min(this.h*.435,this.w*.54,Math.max(56,cy-this.h*.062));
+        this.size=clamp(anchor.width*this.w*1.06,Math.min(74,max),max);
+        roll=stage==='snow'&&!this.reduce?ease((now-anchor.since)/1080):1;
+        s=this.size*mix(.52,1,roll);
+        y=cy-s*.15*(1-roll);
+        x=cx-s*.715-(1-roll)*this.size*.71;
+        bx=x+mix(1.105,.902,ease((roll-.77)/.23))*s;
+        this.origin=x;this.base=y;
+      }else{
+        this.ui.magic.hidden=!this.ready;
+        this.size=this.flat.size;this.base=this.flat.base;this.origin=this.flat.origin;
+        s=this.size*mix(.52,1,roll);
+        x=this.origin-(1-roll)*Math.min(this.w*.17,this.size*.61)+this.size*.2*(1-roll);
+        y=this.base-this.size*.22*(1-roll);bx=x+1.105*s;
+        if(!this.ar)bx-=ease(this.charge)*s*.065;
       }
-      if(scatter)glow(g,'frost',bx,by,2.56*r,2.56*r,1-ease(popping*1.55));
-      if(!isGift || (scatter&&popping<.31)){
+      const power=scatter?this.burstSize:this.charge;
+      if(this.palmMode&&!isGift){bx+=.137*s*power;x-=.03*s*power}
+      const ballR=(this.palmMode?mix(.309,.235,ease((roll-.76)/.24)):.315)*s;
+      const puff=!this.reduce&&stage==='snow'&&this.pulse?Math.sin(Math.PI*clamp((now-this.pulse)/275))*.044:0;
+      const r=ballR*(1+power*(this.palmMode?.88:.42)+puff);
+      const giftR=(this.palmMode?.241:.294)*s;
+      if(!this.palmMode&&isGift)bx-=s*.12;
+      const by=y-.966*r;
+      const standing=isGift||(this.palmMode&&roll>.89)||power>.26;
+      this.bx=bx;this.r=isGift?giftR:r;this.by=isGift?y-giftR:by;
+      if(this.ready)this.hotspot(this.bx,this.by,this.r);
+      g.save();
+      if(this.palmMode)g.globalAlpha*=this.palmAlpha;
+      if(opening)g.globalAlpha*=1-ease((age-.28)/.454);
+      this.drawGround(g,x,y,s,bx,this.r,standing);
+      if(roll<.99&&roll>.015&&this.fx.items.length<76&&!this.reduce){
+        this.fx.emit('trail',bx+r*.53,y-r*.08,r,Math.max(1,Math.round(dt*61)));
+      }
+      if(scatter)glow(g,'frost',bx,by,2.58*r,2.58*r,1-ease(pop*1.56));
+      const ball=()=>{
         g.save();
-        if(scatter)g.globalAlpha*=1-ease(popping/.31);
-        this.ball(g,bx,by,r*(1+.09*ease(popping*4)),(roll-1)*7.34);
-        if(!arrive||roll>.6){
+        if(scatter)g.globalAlpha*=1-ease(pop/.31);
+        if(power>.06){
+          glow(g,'light',bx,by,r*1.59,r*1.59,power*.52);
+          for(let j=0;j<12;j++){
+            const q=this.t*1.42+j*TAU/12,m=r*(1.16+.088*Math.cos(j+this.t*3));
+            star(g,bx+Math.cos(q)*m,by+Math.sin(q)*m,r*.09,power*.85,true);
+          }
+        }
+        this.ball(g,bx,by,r*(1+.09*ease(pop*4)),(roll-1)*7.34+power*1.1);
+        if(this.holdProgress>.075){
+          const theta=this.holdProgress*TAU;
+          g.save();g.translate(bx,by);g.lineCap='round';
+          g.lineWidth=clamp(r*.078,3,6);
+          g.strokeStyle='#6b3b2370';g.beginPath();g.arc(0,0,r*.9,0,TAU);g.stroke();
+          g.strokeStyle='#ffc257';g.beginPath();g.arc(0,0,r*.9,-TAU/4,theta-TAU/4);g.stroke();
+          star(g,Math.sin(theta)*r*.9,-Math.cos(theta)*r*.9,Math.min(r*.2,15),1,true);
+          g.restore();
+        }
+        if(!this.palmMode&&roll>.6){
           g.globalAlpha*=ease((roll-.6)/.4);
           g.drawImage(this.snow.bank,bx-1.3*r,y-1.074*r,2.6*r,2.1*r);
         }
         g.restore();
-      }
+      };
+      const drawBall=!isGift||scatter&&pop<.31;
+      if(drawBall&&!standing)ball();
+      this.drawPlayer(g,x,y,s,roll*TAU*3.4-.42,standing,roll<.99);
+      if(drawBall&&standing)ball();
       if(scatter){
-        // A ring of ice and an upward spray mark the impact before the box lands.
-        const a=clamp(popping/.55);
-        g.save();g.strokeStyle='#e5f6ff';g.lineWidth=(1-a)*r*.049;
-        g.globalAlpha=1-a;g.beginPath();g.arc(bx,by,r*(.65+a*1.16),0,TAU);g.stroke();g.restore();
+        const a=clamp(pop/.55);
+        g.save();g.strokeStyle='#fff9e4';g.lineWidth=(1-a)*r*.05;
+        g.globalAlpha*=1-a;g.beginPath();g.arc(bx,by,r*(.65+a*1.16),0,TAU);g.stroke();g.restore();
       }
-      const poseTime=scatter?clamp((popping-.18)/.56):1;
-      this.drawPlayer(g,x,y,s,age*TAU*1.84-.52,isGift,poseTime);
-      this.wishes(g,x,y,s,isGift,poseTime);
       if(isGift){
-        const k=scatter?clamp((popping-.135)/.72):1;
-        const jump=r*.39*(1-Math.abs(2*k-1)**2);
+        const k=scatter?clamp((pop-.15)/.73):1;
+        const jump=giftR*.78*(1-Math.abs(2*k-1)**2);
         const size=k<.55?out(k/.55):1;
-        const squeeze=(opening?1-.054*Math.sin(Math.PI*clamp(age/.155)):1);
-        this.drawGift(g,bx,y-jump,r*(1+Math.sin(k*Math.PI)*.058),size*squeeze,lift,age);
+        const press=opening?1-.054*Math.sin(Math.PI*clamp(age/.155)):1+this.charge*.12;
+        if(this.charge>.12)glow(g,'light',bx,y-giftR,giftR*2,giftR*2,this.charge*.66);
+        this.drawGift(g,bx,y-jump,giftR*(1+Math.sin(k*Math.PI)*.058),size*press,lift,age);
       }
       if(opening&&age>.19&&age<.78&&!this.reduce){
         const f=clamp((age-.19)/.59);
-        const cx=bx-(bx-this.w/2)*f*.7,cy=y-r*.99-this.size*.44*out(f);
-        this.events.smallCard(g,cx,cy,r*(.04+f*.93),f);
+        const cx=bx-(bx-this.w/2)*f*.7,cy=y-giftR*.99-this.size*.44*out(f);
+        this.events.smallCard(g,cx,cy,giftR*(.04+f*.93),f);
       }
       g.restore();
-    }
-    drawHand(g) {
-      if(!this.ar)return;
-      const trail=this.track,now=this.t;
-      while(trail.length&&now-trail[0].t>.46)trail.shift();
-      for(let i=1;i<trail.length;i++){
-        const a=trail[i-1],b=trail[i],fade=1-(now-a.t)/.46;
-        g.lineCap='round';g.lineWidth=fade*5;g.strokeStyle='rgba(255,225,159,'+(fade*.78)+')';
-        g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();
-      }
-      if(this.pointer?.open) {
-        const x=this.pointer.x*this.w,y=this.pointer.y*this.h;
-        star(g,x,y,19,1);star(g,x-15,y-13,8,.9,true);
-      }
     }
     paintFrame(now){
       requestAnimationFrame(this.paintFrame);
@@ -312,12 +385,13 @@
       const dt=Math.min(.083,elapsed);
       this.prevTime=now;this.age+=elapsed;if(!this.reduce)this.t+=dt;
       if(this.stage==='arrive'&&this.age>=1.94)this.setStage('snow');
-      if(this.queued&&this.loaded&&this.ready)this.trigger();
+      if(this.queued&&this.loaded&&this.ready)this.trigger(this.queuedFull);
       if(this.stage==='scatter'&&this.age>=(this.reduce?.1:1.07))this.setStage('gift');
       if(this.stage==='unwrap'&&this.age>=(this.reduce?.1:.735))this.setStage('letter');
       const g=this.ctx;
       g.clearRect(0,0,this.w,this.h);
-      if(this.stage!=='letter')this.drawStory(g,dt);
+      this.updatePalm(dt,now);
+      if(this.stage!=='letter')this.drawStory(g,dt,now);
       else if(!this.reduce) {
         this.firework-=dt;
         if(this.firework<=0){
@@ -329,7 +403,7 @@
         }
       }
       drawFlakes(g,this.flakes,this.w,this.h,this.t,dt,this.ar);
-      this.fx.draw(g,dt);this.drawHand(g);
+      this.fx.draw(g,dt);
     }
   }
   window.SnowScene=Scene;

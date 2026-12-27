@@ -5,27 +5,28 @@
   <meta name="snow-letter" content="">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="theme-color" content="#071c54">
-  <meta name="description" content="戴上红围巾的 GPT 娘推来一团初雪。挥手打散雪球，再挥手打开礼盒，收下写给你的新年贺卡。">
+  <meta name="description" content="摊开手掌，接住 GPT 娘送来的初雪。捏三次，或握满三秒，让新年礼物从雪中跳出来。">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow">
   <meta property="og:title" content="初雪来信 · 有一份新年礼物送给你">
-  <meta property="og:description" content="挥挥手，和 GPT 娘一起拆开雪里的礼物。无需登录，也可以直接点按。">
+  <meta property="og:description" content="摊开手掌，握拳再松开，拆开 GPT 娘送来的新年礼物。无需登录，也可以直接点按。">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://lemirabeau.github.io/first-snow-letter-2027/assets/letter.webp">
   <meta property="og:image:alt" content="雪夜里，戴着红围巾的 GPT 娘捧着一封新年来信。">
   <title>初雪来信 · GPT 娘的新年贺卡</title>
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="preload" as="image" href="assets/push.webp">
+  <link rel="preload" as="image" href="assets/push.webp?v=palm6">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/brush.woff2">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="js/paint.js"></script>
-  <script defer src="js/scene.js"></script>
-  <script defer src="js/wave.js"></script>
-  <script defer src="js/camera.js"></script>
-  <script defer src="js/card.js"></script>
-  <script defer src="js/qr.js"></script>
-  <script defer src="js/share.js"></script>
-  <script defer src="js/main.js"></script>
+  <link rel="stylesheet" href="style.css?v=palm6">
+  <script defer src="js/paint.js?v=palm6"></script>
+  <script defer src="js/scene.js?v=palm6"></script>
+  <script defer src="js/grip.js?v=palm6"></script>
+  <script defer src="js/music.js?v=palm6"></script>
+  <script defer src="js/camera.js?v=palm6"></script>
+  <script defer src="js/card.js?v=palm6"></script>
+  <script defer src="js/qr.js?v=palm6"></script>
+  <script defer src="js/share.js?v=palm6"></script>
+  <script defer src="js/main.js?v=palm6"></script>
 </head>
 <body>
   <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -41,6 +42,8 @@
         <path d="M34.8 1.4q.5 4.7 4.3 5.5-3.8.4-4.3 5.5-.4-5-4.3-5.5 3.8-.9 4.3-5.5Z" fill="#ffda87"/>
       </g>
     </symbol>
+    <symbol id="i-tune" viewBox="0 0 24 24"><path d="M9 17V6l11-3v12M9 10l11-3"/><ellipse cx="5.8" cy="17.7" rx="3.2" ry="2.5"/><ellipse cx="16.8" cy="15.6" rx="3.2" ry="2.5"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="m3 3 18 18M8 8H4v8h4l5 4v-7M13 8V4l-2 1.6M17 8a6 6 0 0 1 1.7 5M20 5a10 10 0 0 1 2 10"/></symbol>
     <symbol id="i-replay" viewBox="0 0 24 24"><path d="M3.4 10a8.8 8.8 0 1 1 .9 6.2"/><path d="M3.3 4.8V10h5.2"/></symbol>
     <symbol id="i-write" viewBox="0 0 24 24"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5Z"/><path d="m14 6 4 4M4 16l4 4M13.5 20.5H21"/></symbol>
     <symbol id="i-touch" viewBox="0 0 24 24"><path d="M7 10.5A4.7 4.7 0 1 1 15.5 8M9.8 15V6.5a1.6 1.6 0 0 1 3.2 0v5.7-1a1.5 1.5 0 0 1 3-.1v1.2a1.45 1.45 0 0 1 2.9.2v1.1a1.4 1.4 0 0 1 2.8.2v3.1c0 2.1-1.6 5.1-4.5 5.1h-4.3c-2.2 0-3.6-1.3-4.8-2.8l-3.6-4.5c-1.2-1.6.6-3.3 2.1-2.3Z"/></symbol>
@@ -57,8 +60,8 @@
   <main id="app" data-stage="loading" data-camera="off">
     <div id="backdrop" aria-hidden="true">
       <picture id="village">
-        <source media="(max-aspect-ratio: 4/5)" srcset="assets/sky-mobile.webp">
-        <img src="assets/sky.webp" alt="" fetchpriority="high">
+        <source media="(max-aspect-ratio: 4/5)" srcset="assets/sky-mobile.webp?v=palm6">
+        <img src="assets/sky.webp?v=palm6" alt="" fetchpriority="high">
       </picture>
       <video id="live" autoplay playsinline muted disablepictureinpicture></video>
       <div class="vignette"></div>
@@ -74,11 +77,12 @@
       <svg class="defs" aria-hidden="true"><symbol id="g-star" viewBox="0 0 90 90"><g fill="currentColor"><path d="M45 10Q47 41 65 43Q48 45 45 75Q43 45 24 43Q42 41 45 10Z"/><path d="M12 40Q13 55 23 57Q13 58 12 73Q11 58 2 57Q11 55 12 40ZM72 2Q73 14 82 15Q73 16 72 29Q71 16 63 15Q71 14 72 2Z"/><circle cx="18" cy="24" r="2.5"/><circle cx="66" cy="69" r="2"/></g></symbol></svg>
     </div>
     <canvas id="scene" aria-hidden="true"></canvas>
-    <button id="magic" class="spot" type="button" aria-label="打散雪球" hidden></button>
+    <button id="magic" class="spot" type="button" aria-label="捏雪球 0/3" hidden></button>
     <div id="feedback" class="glass" hidden role="status"></div>
     <header>
       <div class="brand"><svg class="mail" viewBox="0 0 40 40" aria-hidden="true"><use href="#i-mail"/></svg><span>初雪来信</span></div>
       <nav aria-label="贺卡工具">
+        <button id="music" class="glass round" type="button" aria-label="播放新年音乐" title="播放新年音乐" aria-pressed="false"><svg><use href="#i-muted"/></svg></button>
         <button id="flip" class="glass round" type="button" hidden aria-label="切换前后摄像头" title="切换前后摄像头"><svg><use href="#i-flip"/></svg></button>
         <button id="replay" class="glass round" type="button" aria-label="重新播放" title="重新播放"><svg><use href="#i-replay"/></svg></button>
         <button id="edit" class="glass" type="button"><svg><use href="#i-write"/></svg><span>编辑祝福</span></button>
@@ -86,10 +90,10 @@
     </header>
     <footer id="controls">
       <div class="actions">
-        <button id="act" class="ruby tall" type="button" disabled><svg><use href="#i-touch"/></svg><span>打散雪球</span></button>
+        <button id="act" class="ruby tall" type="button" disabled><svg><use href="#i-touch"/></svg><span>捏雪球 0/3</span></button>
         <button id="camera" class="ivory tall" type="button"><svg><use href="#i-ar"/></svg><span>开启 AR</span></button>
       </div>
-      <p class="hint" id="hint" aria-live="polite">轻点雪球，或开启 AR 挥挥手</p>
+      <p class="hint" id="hint" aria-live="polite">轻点雪球 3 次，或长按 3 秒</p>
     </footer>
     <section id="result" aria-label="你的新年贺卡" hidden>
       <button type="button" class="sheet" id="inspect" aria-label="查看大图">
@@ -142,7 +146,7 @@
     <div class="dialog-top"><h2 id="send-title">分享贺卡</h2><button type="button" class="close round" aria-label="关闭分享"><svg><use href="#i-close"/></svg></button></div>
     <div class="share-intro">
       <svg class="mail" viewBox="0 0 40 40" aria-hidden="true"><use href="#i-mail"/></svg>
-      <div><b>免登录，点开就能拆礼物</b><p>挥手体验 AR，或直接点按。</p></div>
+      <div><b>免登录，点开就能拆礼物</b><p>捏三次或握住三秒，点按也行。</p></div>
     </div>
     <div class="form-buttons link-actions">
       <button type="button" id="copy-link" class="ruby"><svg><use href="#i-link"/></svg><span>复制互动链接</span></button>

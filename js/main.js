@@ -4,6 +4,7 @@
   const ui=Object.fromEntries(Array.from(document.querySelectorAll('[id]'),n=>[n.id,n]));
   const {app,magic,controls,act,camera,hint,feedback,result,letter,inspect,write,editor,sample,viewer,help}=ui;
   const Card=window.SnowCard;
+  const music=new window.SnowMusic(ui.music);
   const beginWriting=()=>location.assign(location.pathname+'?write=1');
   if(Card.incoming){
     ui.edit.hidden=true;
@@ -30,12 +31,26 @@
     b.querySelector('use').setAttribute('href','#i-'+id);
     b.querySelector('span').textContent=text;
   }
-  const canWave=()=>!anyModal()&&scene.ready&&performance.now()>enabledAfter;
+  let gestureLabel='',charging=false,earlyRelease=false,openTimer;
+  function queueGift(){
+    clearTimeout(openTimer);
+    openTimer=setTimeout(()=>{
+      if(cam.state==='ready'&&scene.stage==='gift'&&!anyModal()&&!document.hidden)activate();
+    },Math.max(20,enabledAfter-performance.now()+22));
+  }
+  function releaseGrip(){
+    if(!canTrack()||!scene.anchor)return;
+    if(scene.stage==='scatter'){earlyRelease=true;return}
+    if(scene.stage==='gift'&&!canOpen()){queueGift();return}
+    if(canOpen())activate();
+  }
+  const canTrack=()=>!anyModal()&&!['letter','unwrap','loading'].includes(scene.stage);
+  const canOpen=()=>canTrack()&&scene.ready&&!!scene.anchor&&performance.now()>enabledAfter;
   function refresh() {
     if(!scene||!cam)return;
     const state=scene.stage,ar=cam.state;
     const gift=state==='gift'||state==='scatter'||state==='unwrap';
-    const active=ar==='ready'||ar==='motion';
+    const active=ar==='ready';
     const busy=ar==='asking'||ar==='loading';
     const live=active||ar==='loading';
     const end=state==='letter'||state==='unwrap';
@@ -46,18 +61,31 @@
     act.disabled=!scene.ready&&state!=='arrive';
     ui.flip.hidden=!live||end;ui.edit.disabled=state==='unwrap';
     ui.edit.hidden=Card.incoming&&state!=='letter';
-    button(act,active?'wave':'touch',gift?'打开礼盒':'打散雪球');
+    ui.edit.setAttribute('aria-label',Card.incoming?'我也写一张':'编辑祝福');
+    act.classList.toggle('ruby',active||ar!=='off');
+    act.classList.toggle('ivory',ar==='off');
+    camera.classList.toggle('ruby',ar==='off');camera.classList.toggle('ivory',ar!=='off');
+    const total=scene.required, n=scene.scoops;
+    button(act,'touch',gift&&state!=='scatter'?'打开礼盒':'捏雪球 '+n+'/'+total);
     button(camera,ar==='off'?'ar':'close',ar==='off'?'开启 AR':busy?'取消':'关闭 AR');
     camera.setAttribute('aria-pressed',String(ar!=='off'));
-    camera.setAttribute('aria-label',ar==='off'?'开启 AR，使用相机在本机识别挥手':busy?'取消开启 AR':'关闭 AR');
+    camera.setAttribute('aria-label',ar==='off'?'开启 AR，使用后置相机识别握拳和松手':busy?'取消开启 AR':'关闭 AR');
     camera.disabled=end;
-    magic.setAttribute('aria-label',gift?'轻点礼盒打开贺卡':'轻点雪球打散它');
+    if(window.SnowArtImages||location.protocol==='file:'){
+      button(camera,'ar','掌心 AR');
+      camera.setAttribute('aria-label','用手机浏览器打开在线掌心 AR');
+    }
+    magic.setAttribute('aria-label',gift?'轻点礼盒打开贺卡':'捏雪球，还需 '+(total-n)+' 次');
     feedback.hidden=!busy||end;
     if(busy)feedback.textContent=ar==='asking'?'请允许相机访问 · 画面仅在本机处理':'正在准备手势识别…';
-    let msg=gift?'轻点礼盒，或开启 AR 挥挥手':'轻点雪球，或开启 AR 挥挥手';
-    if(active)msg=ar==='motion'?'动作模式 · 在镜头前左右挥手':gift?'再挥一次手，拆开礼盒':'张开手掌，朝镜头挥挥手';
-    if(active&&state==='arrive')msg='雪球来啦，准备挥手！';
-    if(busy)msg='也可以直接轻点'+(gift?'礼盒':'雪球');
+    let msg=gift?'轻点礼盒，收下你的祝福':n===0?'轻点雪球 3 次，或长按 3 秒':n===1?'雪球长大了！再捏两次':'再捏一次，看看雪里藏着什么';
+    if(active){
+      if(!scene.pointer||!scene.anchor)msg=cam.facing==='user'?'把手掌摊开，对准前置镜头':'摊开手掌，放在后置镜头前';
+      else if(gestureLabel==='held')msg=gift?'张开手掌，收下祝福！':n===2?'松开手，让礼物跳出来！':'松手长大一圈，握满 3 秒跳出礼盒';
+      else if(gestureLabel==='closing')msg=gift?'再握紧一点，然后松开':'握紧拳头，雪球正在长大';
+      else msg=gift?'再握拳、松开，拆开礼盒':n===0?'握拳松开 3 次，或握紧 3 秒':n===1?'再握拳、松开两次':'最后一次，握拳再松开';
+    }
+    if(busy)msg='相机画面只在你的设备上处理';
     if(state==='scatter')msg='雪里藏着一份礼物！';
     if(hint.textContent!==msg)hint.textContent=msg;
   }
@@ -88,17 +116,22 @@
     inspect.setAttribute('aria-label',letter.getAttribute('aria-label')+'\n点击查看大图');
   }
   function stageChanged(name) {
-    if(cam)cam.clear();
+    clearTimeout(openTimer);
+    if(name!=='gift')earlyRelease=false;
+    if(cam&&name!=='gift')cam.clear(true);
+    gestureLabel='';charging=false;
+    if(name==='unwrap'||name==='scatter')music.playCue(name);
     if(name!=='snow'&&name!=='gift'){clearTimeout(toastID);ui.notice.hidden=true}
-    enabledAfter=performance.now()+(name==='gift'?435:125);
+    enabledAfter=performance.now()+(name==='gift'?455:125);
+    if(name==='gift'&&earlyRelease){earlyRelease=false;queueGift()}
     const show=name==='letter';
     result.hidden=!show;
     controls.setAttribute('aria-hidden',String(show||name==='unwrap'));
     if(name==='unwrap') {
       drawLetter();
-      if(cam?.state!=='off')cam.close();
     }
     if(show){
+      if(cam?.state!=='off')cam.close();
       if(!lastDownload)png().catch(()=>{});
       fitLetter(true);
       if(document.activeElement===document.body||controls.contains(document.activeElement))inspect.focus({preventScroll:true});
@@ -111,10 +144,17 @@
     g.globalAlpha=.95;g.drawImage(letter,-w*.5,-h*.5,w,h);g.restore();
   }
   function activate(){
-    if(!anyModal())scene.trigger();
+    if(anyModal())return;
+    if(cam.state!=='off'&&!scene.anchor)cam.close();
+    scene.trigger();
+  }
+  function holdToOpen(){
+    if(!scene.ready||scene.stage!=='snow'||anyModal()||document.hidden)return false;
+    if(cam.state!=='off'&&!scene.anchor)cam.close();
+    scene.trigger(true);return true;
   }
   function pauseModal(){
-    scene.hold=anyModal();cam.clear();
+    scene.hold=anyModal();cam.clear();earlyRelease=false;clearTimeout(openTimer);
     enabledAfter=performance.now()+390;
   }
   function showModal(d) {
@@ -122,16 +162,27 @@
     pauseModal();
   }
   scene=new window.SnowScene(ui,{
-    stage:stageChanged,resize:()=>fitLetter(false),smallCard:fly,
-    wait:()=>toast('礼物正在路上，加载好就会打开…',6000)
+    stage:stageChanged,resize:()=>fitLetter(false),smallCard:fly,land:()=>music.playCue('arrive'),
+    grow:n=>{music.playCue(n===1?'one':'two');refresh()},
+    wait:()=>toast('礼物正在路上，加载好就会跳出来…',6000)
   });
   cam=new window.SnowCamera(ui.live,{
     state:state=>{
+      if(state==='off'){earlyRelease=false;clearTimeout(openTimer)}
       const enter=state==='loading'&&!scene.ar;
       refresh();
-      if(enter&&(scene.stage==='snow'||scene.stage==='arrive'))scene.replay();
-    },enabled:canWave,wave:activate,
-    pointer:pt=>scene.setPointer(pt),
+      if(enter&&scene.stage==='arrive')scene.setStage('snow');
+    },enabled:canTrack,release:releaseGrip,longGrip:holdToOpen,
+    pointer:pt=>{
+      scene.setPointer(pt);
+      const phase=pt?(pt.phase==='held'?'held':pt.power>.19?'closing':'palm'):'';
+      if(phase!==gestureLabel){
+        gestureLabel=phase;
+        if(pt?.power>.19&&!charging&&scene.ready){music.playCue('charge');charging=true}
+        if(!pt||pt.power<.1)charging=false;
+        refresh();
+      }
+    },
     error:msg=>{ui.reason.textContent=msg;showModal(help)}
   });
   ui.replay.onclick=()=>{
@@ -139,11 +190,40 @@
   };
   act.onclick=activate;
   magic.onclick=activate;
-  camera.onclick=()=>{if(cam.state==='off')cam.start();else cam.close()};
+  camera.onclick=()=>{
+    if(window.SnowArtImages||location.protocol==='file:'){
+      location.assign(window.SnowShare.linkFor(card));return;
+    }
+    if(cam.state==='off')cam.start();else cam.close();
+  };
+  for(const b of [act,magic]){
+    let cue,finish,suppress=false;
+    const cancel=()=>{clearTimeout(cue);clearTimeout(finish);scene.holdDown(false)};
+    b.addEventListener('pointerdown',e=>{
+      suppress=false;
+      if(!e.isPrimary||e.button!==0||(!scene.ready&&scene.stage!=='arrive'))return;
+      if(scene.stage==='arrive')scene.setStage('snow');
+      try{b.setPointerCapture(e.pointerId)}catch{}
+      scene.holdDown(true);
+      cue=setTimeout(()=>{if(scene.holdAt&&scene.ready)music.playCue('charge')},125);
+      if(scene.stage==='snow')finish=setTimeout(()=>{
+        if(scene.holdAt&&holdToOpen())suppress=true;
+      },3000);
+    });
+    b.addEventListener('click',e=>{
+      if(suppress&&e.detail!==0){e.stopImmediatePropagation();e.preventDefault()}
+      suppress=false;
+    },true);
+    b.addEventListener('pointerup',cancel);
+    b.addEventListener('pointercancel',cancel);
+    b.addEventListener('lostpointercapture',cancel);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
+    b.addEventListener('contextmenu',e=>e.preventDefault());
+  }
   ui.retry.onclick=()=>{help.close();cam.start()};
   ui.flip.onclick=()=>cam.start(cam.facing==='user'?'environment':'user');
   app.addEventListener('pointerdown',e=>{
-    if(!e.isPrimary||!scene.ready||e.button!==0||e.target.closest('nav,footer,section'))return;
+    if(!e.isPrimary||!scene.ready||e.button!==0||e.target.closest('nav,footer,section,button'))return;
     interaction={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId,stage:scene.stage};
   });
   app.addEventListener('pointerup',e=>{

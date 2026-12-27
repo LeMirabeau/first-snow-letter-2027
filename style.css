@@ -253,3 +253,28 @@ noscript{position:absolute;z-index:30;top:48%;width:100%;text-align:center}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+/* Palm mode leaves the center of the viewfinder entirely to the hand. */
+#app.viewfinder #headline{opacity:0}
+#app.viewfinder .hint{line-height:1.45;letter-spacing:.025em;text-shadow:0 1px 6px #030f34,0 1px 3px #031326}
+#app.viewfinder .glass{background-color:#132e58aa}
+#app.viewfinder #feedback{top:calc(var(--top) + var(--bar) + 24px);background:#102248c9;line-height:1.55}
+#music[aria-pressed=true] svg{color:#ffedae}
+#act,#magic{touch-action:none;-webkit-touch-callout:none}
+#camera.ruby{min-width:min(38vw,172px)}
+@media(max-width:520px){
+  .brand{gap:6px}.brand span{font-size:1.08rem;letter-spacing:.03em}
+  nav{gap:7px}#edit{padding:0 12px}
+  .viewfinder .brand span{display:none}
+  .viewfinder #edit{width:var(--bar);padding:0;gap:0}
+  .viewfinder #edit span{display:none}
+}
+@media(max-width:362px){
+  .brand span{display:none}
+  :root{--edge:11px;--bar:37px}
+  #hint{font-size:.84rem;letter-spacing:.005em}
+  #edit{padding:0 10px}
+}
+@media(max-height:530px) and (orientation:landscape){
+  .viewfinder .hint{display:block;font-size:.83rem;margin-top:7px}
+  .viewfinder #feedback{font-size:.84rem}
+}
