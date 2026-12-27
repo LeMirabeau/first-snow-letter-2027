@@ -4,7 +4,7 @@ self.onmessage=async ({data})=>{
   if (data.type==='boot') {
     try {
       importScripts('vision.js','detector.js');
-      detector=await makeDetector();
+      detector=await makeDetector((pct,retry)=>postMessage({type:'progress',pct,retry}));
       postMessage({type:'ready'});
     } catch(e) {postMessage({type:'error',info:e.message})}
     return;

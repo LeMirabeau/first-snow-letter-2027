@@ -76,8 +76,6 @@
       camera.setAttribute('aria-label','用手机浏览器打开在线掌心 AR');
     }
     magic.setAttribute('aria-label',gift?'轻点礼盒打开贺卡':'捏雪球，还需 '+(total-n)+' 次');
-    feedback.hidden=!busy||end;
-    if(busy)feedback.textContent=ar==='asking'?'请允许相机访问 · 画面仅在本机处理':'正在准备手势识别…';
     let msg=gift?'轻点礼盒，收下你的祝福':n===0?'轻点雪球 3 次，或长按 3 秒':n===1?'雪球长大了！再捏两次':'再捏一次，看看雪里藏着什么';
     if(active){
       if(!scene.pointer||!scene.anchor)msg=cam.facing==='user'?'把手掌摊开，对准前置镜头':'摊开手掌，放在后置镜头前';
@@ -85,7 +83,11 @@
       else if(gestureLabel==='closing')msg=gift?'再握紧一点，然后松开':'握紧拳头，雪球正在长大';
       else msg=gift?'再握拳、松开，拆开礼盒':n===0?'握拳松开 3 次，或握紧 3 秒':n===1?'再握拳、松开两次':'最后一次，握拳再松开';
     }
-    if(busy)msg='相机画面只在你的设备上处理';
+    feedback.hidden=!busy||end;
+    if(busy){
+      msg=ar==='asking'?'允许相机后，就能在手心里接住初雪':'画面仅在本机处理，也可以直接点按';
+      feedback.textContent=ar==='asking'?'等待相机授权…':cam.message||'正在准备手势识别…';
+    }
     if(state==='scatter')msg='雪里藏着一份礼物！';
     if(hint.textContent!==msg)hint.textContent=msg;
   }
@@ -162,7 +164,7 @@
     pauseModal();
   }
   scene=new window.SnowScene(ui,{
-    stage:stageChanged,resize:()=>fitLetter(false),smallCard:fly,land:()=>music.playCue('arrive'),
+    stage:stageChanged,sharpen:()=>{drawLetter();if(editor.open)paintDraft()},resize:()=>fitLetter(false),smallCard:fly,land:()=>music.playCue('arrive'),
     grow:n=>{music.playCue(n===1?'one':'two');refresh()},
     wait:()=>toast('礼物正在路上，加载好就会跳出来…',6000)
   });
@@ -172,7 +174,8 @@
       const enter=state==='loading'&&!scene.ar;
       refresh();
       if(enter&&scene.stage==='arrive')scene.setStage('snow');
-    },enabled:canTrack,release:releaseGrip,longGrip:holdToOpen,
+    },progress:text=>{if(cam.state==='loading')feedback.textContent=text},
+    enabled:canTrack,release:releaseGrip,longGrip:holdToOpen,
     pointer:pt=>{
       scene.setPointer(pt);
       const phase=pt?(pt.phase==='held'?'held':pt.power>.19?'closing':'palm'):'';
@@ -347,12 +350,18 @@
     if(!anyModal()&&e.target===magic)ui.notice.hidden=true;
   });
   async function boot(){
+    const sky=ui.village.querySelector('img');
+    const check=()=>{sky.style.opacity=sky.naturalWidth?'1':'0'};
+    sky.addEventListener('error',check);
+    sky.addEventListener('load',check);
+    if(sky.complete)check();
     refresh();
     const fonts=Promise.allSettled(['100px SnowInk','50px SnowScript','600 20px SnowSerif'].map(s=>document.fonts.load(s)));
     try{
-      await Promise.all([scene.init(),fonts]);
-      drawLetter();scene.resize();
-      if(editor.open)paintDraft();
+      await scene.init();
+      const draw=()=>{drawLetter();scene.resize();if(editor.open)paintDraft()};
+      draw();
+      fonts.then(draw);
     }catch{
       toast('画面未完整载入，请刷新后再试',12000);
     }

@@ -1111,7 +1111,7 @@ THE SOFTWARE.
 'use strict';
 (() => {
   const {clamp,ease,out,mix,TAU,glow,star,crystal,fillCircle,Sparks,makeSnow,makeFlakes,drawFlakes}=window.SnowArt;
-  const imageSize={push:1260,step:1267,reveal:1521};
+  const imageSize={push:1260/1312,step:1267/1312,reveal:1521/1536};
   const loadImage=src=>new Promise((resolve,reject)=>{
     const image=new Image();
     image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('Image failed: '+src));image.src=src;
@@ -1137,9 +1137,10 @@ THE SOFTWARE.
     async init(){
       const art=['push','step','gift','reveal','letter'];
       const jobs=art.map(async key=>{
-        const url=window.SnowArtImages?.[key]||'assets/'+key+'.webp?v=palm6';
-        try{this.images[key]=await loadImage(url)}
-        catch{this.images[key]=await loadImage(url)}
+        const full=window.SnowArtImages?.[key]||'assets/'+key+'.webp?v=palm6';
+        const thumb=window.SnowPreview?.[key];
+        try{this.images[key]=await loadImage(thumb||full)}
+        catch{this.images[key]=await loadImage(full)}
       });
       // Observe every rejection immediately, even while the first cel is loading.
       const complete=Promise.allSettled(jobs);
@@ -1150,6 +1151,20 @@ THE SOFTWARE.
       const results=await complete;
       if(results.some((r,i)=>i!==1&&r.status==='rejected'))throw Error('missing art');
       this.loaded=true;
+      if(window.SnowPreview){
+        // Use a small embedded copy first. Never let the network hold up a gesture.
+        const upgrade=async key=>{
+          try{
+            const high=await loadImage('assets/'+key+'.webp?v=palm6');
+            this.images[key]=high;
+            if(key==='letter')this.events.sharpen?.();
+          }catch{/* The embedded print stays usable. */}
+        };
+        delete window.SnowPreview;
+        const queue=['letter','push','reveal','gift','step'];
+        const next=async()=>{while(queue.length)await upgrade(queue.shift())};
+        if(!navigator.connection?.saveData){next();next()}
+      }
     }
     get ready() {return this.stage==='snow'||this.stage==='gift'}
     setStage(name) {
@@ -1359,7 +1374,7 @@ THE SOFTWARE.
     }
     drawPlayer(g,x,y,s,phase,standing,move) {
       const key=standing&&this.images.reveal?'reveal':move&&Math.sin(phase)>.23&&this.images.step?'step':'push';
-      const image=this.images[key],ratio=s/imageSize[key],w=image.width*ratio,h=image.height*ratio;
+      const image=this.images[key],h=s/imageSize[key],w=h*image.width/image.height;
       const playerX=x+(standing?.22*s:0);
       const stepUp=move&&!this.reduce?s*.014*Math.abs(Math.sin(phase)):0;
       const dy=standing&&this.stage==='scatter'&&!this.reduce?Math.sin(Math.PI*clamp(this.age/.56))*s*.045:0;
@@ -1735,6 +1750,7 @@ THE SOFTWARE.
     }
     close() {
       this.key++;clearTimeout(this.timer);clearTimeout(this.loadTimer);
+      this.download?.abort();this.download=null;this.message='';
       cancelAnimationFrame(this.loop);
       this.worker?.terminate();this.worker=null;
       try{this.model?.close()}catch{}
@@ -1747,6 +1763,13 @@ THE SOFTWARE.
       if(this.key!==key)return;
       this.close();
       this.hooks.error(messages[error]||'无法启动相机。请确认浏览器支持相机，并在独立窗口中重新打开。');
+    }
+    progress(key,pct=0,retry=false){
+      if(this.key!==key||this.state!=='loading')return;
+      clearTimeout(this.loadTimer);
+      this.loadTimer=setTimeout(()=>this.backup(key),100000);
+      const label=retry?'网络有点慢，正在重试…':pct>=99?'正在启动手势识别…':pct>0?'正在准备手势识别 · '+pct+'%':'首次开启，正在准备手势识别…';
+      this.message=label;this.hooks.progress?.(label);
     }
     async start(facing='environment') {
       this.close();
@@ -1774,7 +1797,7 @@ THE SOFTWARE.
         await this.video.play();
         if(key!==this.key)return;
         clearTimeout(this.timer);this.set('loading');
-        this.loadTimer=setTimeout(()=>this.backup(key),20000);
+        this.progress(key);
         this.lastFrame=-1;
         if(!window.SnowArtImages&&location.protocol!=='file:'&&window.Worker&&window.OffscreenCanvas&&window.createImageBitmap){
           this.prepareWorker(key);
@@ -1788,10 +1811,11 @@ THE SOFTWARE.
         this.clear();this.prepareMain(key);
       };
       try{
-        const worker=this.worker=new Worker(local('hands/worker.js'));
+        const worker=this.worker=new Worker(local('hands/palm-worker.js?v=grip7'));
         worker.onmessage=({data:m})=>{
           if(this.key!==key||this.worker!==worker)return;
           if(m.type==='ready')this.ready(key);
+          else if(m.type==='progress')this.progress(key,m.pct,m.retry);
           else if(m.type==='hand'){
             this.busy=false;this.handle(m.hand,m.time);
           }else fallback();
@@ -1805,12 +1829,12 @@ THE SOFTWARE.
       if(window.SnowArtImages||location.protocol==='file:')return this.fail('Model',key);
       this.set('loading');
       clearTimeout(this.loadTimer);
-      this.loadTimer=setTimeout(()=>this.backup(key),20000);
+      this.progress(key);
       try {
-        if(!window.MPVision)await load('hands/vision.js');
-        if(!window.makeDetector)await load('hands/detector.js');
+        await Promise.all([window.MPVision||load('hands/vision.js'),window.makeDetector||load('hands/detector.js?v=grip7')]);
         if(this.key!==key||this.state==='ready')return;
-        const model=await window.makeDetector();
+        this.download=new AbortController();
+        const model=await window.makeDetector((pct,retry)=>this.progress(key,pct,retry),this.download.signal);
         if(this.key!==key||this.state==='ready'){model.close();return}
         this.model=model;this.ready(key);
       }catch{this.backup(key)}
@@ -2119,7 +2143,7 @@ Minimum version required to store current data is: `+i+`.
   const marker=/<meta name="snow-letter" content="[a-zA-Z0-9_-]*">/;
   let source=null;
   async function fileFor(card) {
-    if(!source)source=cleanPage||await fetch('letter.html?v=palm6').then(res=>{
+    if(!source)source=cleanPage||await fetch('letter.html?v=palm7').then(res=>{
       if(!res.ok)throw Error('missing portable page');
       return res.text();
     });
@@ -2289,8 +2313,6 @@ Minimum version required to store current data is: `+i+`.
       camera.setAttribute('aria-label','用手机浏览器打开在线掌心 AR');
     }
     magic.setAttribute('aria-label',gift?'轻点礼盒打开贺卡':'捏雪球，还需 '+(total-n)+' 次');
-    feedback.hidden=!busy||end;
-    if(busy)feedback.textContent=ar==='asking'?'请允许相机访问 · 画面仅在本机处理':'正在准备手势识别…';
     let msg=gift?'轻点礼盒，收下你的祝福':n===0?'轻点雪球 3 次，或长按 3 秒':n===1?'雪球长大了！再捏两次':'再捏一次，看看雪里藏着什么';
     if(active){
       if(!scene.pointer||!scene.anchor)msg=cam.facing==='user'?'把手掌摊开，对准前置镜头':'摊开手掌，放在后置镜头前';
@@ -2298,7 +2320,11 @@ Minimum version required to store current data is: `+i+`.
       else if(gestureLabel==='closing')msg=gift?'再握紧一点，然后松开':'握紧拳头，雪球正在长大';
       else msg=gift?'再握拳、松开，拆开礼盒':n===0?'握拳松开 3 次，或握紧 3 秒':n===1?'再握拳、松开两次':'最后一次，握拳再松开';
     }
-    if(busy)msg='相机画面只在你的设备上处理';
+    feedback.hidden=!busy||end;
+    if(busy){
+      msg=ar==='asking'?'允许相机后，就能在手心里接住初雪':'画面仅在本机处理，也可以直接点按';
+      feedback.textContent=ar==='asking'?'等待相机授权…':cam.message||'正在准备手势识别…';
+    }
     if(state==='scatter')msg='雪里藏着一份礼物！';
     if(hint.textContent!==msg)hint.textContent=msg;
   }
@@ -2375,7 +2401,7 @@ Minimum version required to store current data is: `+i+`.
     pauseModal();
   }
   scene=new window.SnowScene(ui,{
-    stage:stageChanged,resize:()=>fitLetter(false),smallCard:fly,land:()=>music.playCue('arrive'),
+    stage:stageChanged,sharpen:()=>{drawLetter();if(editor.open)paintDraft()},resize:()=>fitLetter(false),smallCard:fly,land:()=>music.playCue('arrive'),
     grow:n=>{music.playCue(n===1?'one':'two');refresh()},
     wait:()=>toast('礼物正在路上，加载好就会跳出来…',6000)
   });
@@ -2385,7 +2411,8 @@ Minimum version required to store current data is: `+i+`.
       const enter=state==='loading'&&!scene.ar;
       refresh();
       if(enter&&scene.stage==='arrive')scene.setStage('snow');
-    },enabled:canTrack,release:releaseGrip,longGrip:holdToOpen,
+    },progress:text=>{if(cam.state==='loading')feedback.textContent=text},
+    enabled:canTrack,release:releaseGrip,longGrip:holdToOpen,
     pointer:pt=>{
       scene.setPointer(pt);
       const phase=pt?(pt.phase==='held'?'held':pt.power>.19?'closing':'palm'):'';
@@ -2560,12 +2587,18 @@ Minimum version required to store current data is: `+i+`.
     if(!anyModal()&&e.target===magic)ui.notice.hidden=true;
   });
   async function boot(){
+    const sky=ui.village.querySelector('img');
+    const check=()=>{sky.style.opacity=sky.naturalWidth?'1':'0'};
+    sky.addEventListener('error',check);
+    sky.addEventListener('load',check);
+    if(sky.complete)check();
     refresh();
     const fonts=Promise.allSettled(['100px SnowInk','50px SnowScript','600 20px SnowSerif'].map(s=>document.fonts.load(s)));
     try{
-      await Promise.all([scene.init(),fonts]);
-      drawLetter();scene.resize();
-      if(editor.open)paintDraft();
+      await scene.init();
+      const draw=()=>{drawLetter();scene.resize();if(editor.open)paintDraft()};
+      draw();
+      fonts.then(draw);
     }catch{
       toast('画面未完整载入，请刷新后再试',12000);
     }

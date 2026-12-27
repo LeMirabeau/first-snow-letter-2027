@@ -38,6 +38,7 @@
     }
     close() {
       this.key++;clearTimeout(this.timer);clearTimeout(this.loadTimer);
+      this.download?.abort();this.download=null;this.message='';
       cancelAnimationFrame(this.loop);
       this.worker?.terminate();this.worker=null;
       try{this.model?.close()}catch{}
@@ -50,6 +51,13 @@
       if(this.key!==key)return;
       this.close();
       this.hooks.error(messages[error]||'无法启动相机。请确认浏览器支持相机，并在独立窗口中重新打开。');
+    }
+    progress(key,pct=0,retry=false){
+      if(this.key!==key||this.state!=='loading')return;
+      clearTimeout(this.loadTimer);
+      this.loadTimer=setTimeout(()=>this.backup(key),100000);
+      const label=retry?'网络有点慢，正在重试…':pct>=99?'正在启动手势识别…':pct>0?'正在准备手势识别 · '+pct+'%':'首次开启，正在准备手势识别…';
+      this.message=label;this.hooks.progress?.(label);
     }
     async start(facing='environment') {
       this.close();
@@ -77,7 +85,7 @@
         await this.video.play();
         if(key!==this.key)return;
         clearTimeout(this.timer);this.set('loading');
-        this.loadTimer=setTimeout(()=>this.backup(key),20000);
+        this.progress(key);
         this.lastFrame=-1;
         if(!window.SnowArtImages&&location.protocol!=='file:'&&window.Worker&&window.OffscreenCanvas&&window.createImageBitmap){
           this.prepareWorker(key);
@@ -91,10 +99,11 @@
         this.clear();this.prepareMain(key);
       };
       try{
-        const worker=this.worker=new Worker(local('hands/worker.js'));
+        const worker=this.worker=new Worker(local('hands/palm-worker.js?v=grip7'));
         worker.onmessage=({data:m})=>{
           if(this.key!==key||this.worker!==worker)return;
           if(m.type==='ready')this.ready(key);
+          else if(m.type==='progress')this.progress(key,m.pct,m.retry);
           else if(m.type==='hand'){
             this.busy=false;this.handle(m.hand,m.time);
           }else fallback();
@@ -108,12 +117,12 @@
       if(window.SnowArtImages||location.protocol==='file:')return this.fail('Model',key);
       this.set('loading');
       clearTimeout(this.loadTimer);
-      this.loadTimer=setTimeout(()=>this.backup(key),20000);
+      this.progress(key);
       try {
-        if(!window.MPVision)await load('hands/vision.js');
-        if(!window.makeDetector)await load('hands/detector.js');
+        await Promise.all([window.MPVision||load('hands/vision.js'),window.makeDetector||load('hands/detector.js?v=grip7')]);
         if(this.key!==key||this.state==='ready')return;
-        const model=await window.makeDetector();
+        this.download=new AbortController();
+        const model=await window.makeDetector((pct,retry)=>this.progress(key,pct,retry),this.download.signal);
         if(this.key!==key||this.state==='ready'){model.close();return}
         this.model=model;this.ready(key);
       }catch{this.backup(key)}

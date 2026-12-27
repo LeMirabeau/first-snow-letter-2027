@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const {clamp,ease,out,mix,TAU,glow,star,crystal,fillCircle,Sparks,makeSnow,makeFlakes,drawFlakes}=window.SnowArt;
-  const imageSize={push:1260,step:1267,reveal:1521};
+  const imageSize={push:1260/1312,step:1267/1312,reveal:1521/1536};
   const loadImage=src=>new Promise((resolve,reject)=>{
     const image=new Image();
     image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('Image failed: '+src));image.src=src;
@@ -27,9 +27,10 @@
     async init(){
       const art=['push','step','gift','reveal','letter'];
       const jobs=art.map(async key=>{
-        const url=window.SnowArtImages?.[key]||'assets/'+key+'.webp?v=palm6';
-        try{this.images[key]=await loadImage(url)}
-        catch{this.images[key]=await loadImage(url)}
+        const full=window.SnowArtImages?.[key]||'assets/'+key+'.webp?v=palm6';
+        const thumb=window.SnowPreview?.[key];
+        try{this.images[key]=await loadImage(thumb||full)}
+        catch{this.images[key]=await loadImage(full)}
       });
       // Observe every rejection immediately, even while the first cel is loading.
       const complete=Promise.allSettled(jobs);
@@ -40,6 +41,20 @@
       const results=await complete;
       if(results.some((r,i)=>i!==1&&r.status==='rejected'))throw Error('missing art');
       this.loaded=true;
+      if(window.SnowPreview){
+        // Use a small embedded copy first. Never let the network hold up a gesture.
+        const upgrade=async key=>{
+          try{
+            const high=await loadImage('assets/'+key+'.webp?v=palm6');
+            this.images[key]=high;
+            if(key==='letter')this.events.sharpen?.();
+          }catch{/* The embedded print stays usable. */}
+        };
+        delete window.SnowPreview;
+        const queue=['letter','push','reveal','gift','step'];
+        const next=async()=>{while(queue.length)await upgrade(queue.shift())};
+        if(!navigator.connection?.saveData){next();next()}
+      }
     }
     get ready() {return this.stage==='snow'||this.stage==='gift'}
     setStage(name) {
@@ -249,7 +264,7 @@
     }
     drawPlayer(g,x,y,s,phase,standing,move) {
       const key=standing&&this.images.reveal?'reveal':move&&Math.sin(phase)>.23&&this.images.step?'step':'push';
-      const image=this.images[key],ratio=s/imageSize[key],w=image.width*ratio,h=image.height*ratio;
+      const image=this.images[key],h=s/imageSize[key],w=h*image.width/image.height;
       const playerX=x+(standing?.22*s:0);
       const stepUp=move&&!this.reduce?s*.014*Math.abs(Math.sin(phase)):0;
       const dy=standing&&this.stage==='scatter'&&!this.reduce?Math.sin(Math.PI*clamp(this.age/.56))*s*.045:0;
